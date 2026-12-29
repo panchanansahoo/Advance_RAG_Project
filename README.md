@@ -167,16 +167,7 @@ Recorded across **5 configurations × 12 unique queries (60/60 `200 OK`, 100.0% 
 | **Advanced RAG** | 1.000 | 0.950 | 1.000 | 15,637.1 | 52,452.4 | `$0.0028` | 100.0% (12/12) |
 | **Agentic RAG** | 1.000 | 0.950 | 1.000 | 39,637.5 | 50,726.4 | `$0.0150` | 100.0% (12/12) |
 
-### Delta vs. Baseline (Vanilla RAG)
-
-| Architecture | Recall@5 Δ | MRR Δ | Latency Δ | Cost Δ |
-| :--- | :---: | :---: | :---: | :---: |
-| **Hybrid RAG** | 0.0% | 0.0% | +13.7% | +1.1% |
-| **Hybrid + Reranker** | 0.0% | 0.0% | +48.6% | +2.5% |
-| **Advanced RAG** | 0.0% | 0.0% | +32.1% | +4.0% |
-| **Agentic RAG** | 0.0% | 0.0% | +235.0% | +460.6% |
-
-> *Notes:* `Recall@5`, `Precision@5`, and `MRR` are measured across the 4 queries with verified `expected_sources` in [benchmark_dataset.json](backend/evaluation/benchmark_dataset.json). `NDCG@5` printed `2.852` in the raw run due to duplicate chunk filenames inflating DCG — fixed in [evaluator.py](backend/evaluation/evaluator.py). During that run, the 4 non-agentic presets hit the server's active hybrid+reranker pipeline; internal-secret-gated `X-Retrieval-Strategy`, `X-Reranker-Enabled`, `X-Query-Rewriting-Enabled`, `X-Context-Compression-Enabled`, and `X-Verification-Enabled` overrides are now wired in `/api/v1/query` for future comparison runs.
+> *Notes:* `Recall@5`, `Precision@5`, and `MRR` are measured across the 4 queries with verified `expected_sources` in [benchmark_dataset.json](backend/evaluation/benchmark_dataset.json). `NDCG@5` printed `2.852` in the raw run due to duplicate chunk filenames inflating DCG — fixed in [evaluator.py](backend/evaluation/evaluator.py). During that run, the 4 non-agentic presets hit the server's active hybrid+reranker pipeline; internal-secret-gated `X-Retrieval-Strategy`, `X-Reranker-Enabled`, `X-Query-Rewriting-Enabled`, `X-Context-Compression-Enabled`, and `X-Verification-Enabled` overrides are now wired in `/api/v1/query` for future differentiated comparison runs. `Agentic RAG` uses multi-step `REASONING`-tier calls (`gemini-2.5-flash`), trading higher latency/cost for query decomposition, self-correction, and multimodal tool use.
 
 ### Reproduce Benchmark
 
