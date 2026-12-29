@@ -8,15 +8,256 @@ from __future__ import annotations
 
 import logging
 import ast
+import os
+import time
+import threading
+from collections import OrderedDict
+from dataclasses import dataclass, field
 import traceback
 import asyncio
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional, Tuple, Union
 
 import pandas as pd
 from backend.generation.llm import get_llm
 from backend.config import get_settings
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class CacheEntry:
+    """A single cached DataFrame entry with timestamp metadata."""
+    df: pd.DataFrame
+    created_at: float = field(default_factory=time.time)
+    last_accessed: float = field(default_factory=time.time)
+
+    def __getitem__(self, item: str) -> Any:
+        return getattr(self, item)
+
+    def __setitem__(self, item: str, value: Any) -> None:
+        setattr(self, item, value)
+
+
+class DataFrameCache:
+    """
+    Thread-safe in-memory LRU cache with TTL eviction for parsed pandas DataFrames.
+    Cache key: (file_path, file_mtime).
+    """
+
+    def __init__(
+        self,
+        max_size: Optional[int] = None,
+        ttl_seconds: Optional[float] = None,
+    ):
+        settings = get_settings()
+        self.max_size: int = (
+            max_size
+            if max_size is not None
+            else getattr(settings, "pandas_cache_max_size", 10)
+        )
+        self.ttl: float = (
+            ttl_seconds
+            if ttl_seconds is not None
+            else float(getattr(settings, "pandas_cache_ttl_seconds", 3600.0))
+        )
+        self._cache: OrderedDict[Tuple[str, float], CacheEntry] = OrderedDict()
+        self._lock = threading.Lock()
+        self.hits: int = 0
+        self.misses: int = 0
+
+    def _normalize_key(
+        self,
+        key_or_path: Union[str, Tuple[str, float]],
+        mtime: Optional[float] = None,
+    ) -> Tuple[str, float]:
+        """Normalize a path or (path, mtime) tuple into a canonical key."""
+        if isinstance(key_or_path, tuple) and len(key_or_path) == 2:
+            path, file_mtime = key_or_path
+            return str(path), float(file_mtime)
+
+        path = str(key_or_path)
+        if mtime is None:
+            try:
+                file_mtime = os.path.getmtime(path)
+            except OSError:
+                file_mtime = 0.0
+        else:
+            file_mtime = float(mtime)
+        return path, file_mtime
+
+    def get(
+        self,
+        key_or_path: Union[str, Tuple[str, float]],
+        mtime: Optional[float] = None,
+    ) -> Optional[pd.DataFrame]:
+        """
+        Retrieve a copy of the cached DataFrame if present and not expired.
+        Returns None on cache miss or expiration.
+        """
+        with self._lock:
+            path, req_mtime = self._normalize_key(key_or_path, mtime)
+            cache_key = (path, req_mtime)
+
+            entry = self._cache.get(cache_key)
+            if entry is None:
+                # Also try normalized absolute path key
+                abs_key = (os.path.abspath(path), req_mtime)
+                entry = self._cache.get(abs_key)
+                if entry is not None:
+                    cache_key = abs_key
+
+            if entry is None:
+                self.misses += 1
+                return None
+
+            now = time.time()
+            # TTL check
+            if self.ttl > 0 and (now - entry.created_at > self.ttl):
+                del self._cache[cache_key]
+                self.misses += 1
+                return None
+
+            # LRU update: move to end
+            self._cache.move_to_end(cache_key)
+            entry.last_accessed = now
+            self.hits += 1
+            return entry.df.copy()
+
+    def set(
+        self,
+        key_or_path: Union[str, Tuple[str, float]],
+        df: pd.DataFrame,
+        mtime: Optional[float] = None,
+    ) -> None:
+        """
+        Store a copy of the DataFrame in the cache under (file_path, file_mtime).
+        Evicts expired entries and enforces max_size via LRU eviction.
+        """
+        with self._lock:
+            path, req_mtime = self._normalize_key(key_or_path, mtime)
+            cache_key = (path, req_mtime)
+            now = time.time()
+
+            # Evict expired entries
+            if self.ttl > 0:
+                expired = [
+                    k for k, v in self._cache.items()
+                    if (now - v.created_at > self.ttl)
+                ]
+                for k in expired:
+                    del self._cache[k]
+
+            # If key already in cache, update and move to end
+            if cache_key in self._cache:
+                self._cache[cache_key] = CacheEntry(
+                    df=df.copy(),
+                    created_at=now,
+                    last_accessed=now,
+                )
+                self._cache.move_to_end(cache_key)
+                return
+
+            # Invalidate any stale entries for the same file path with different mtime
+            stale_keys = [
+                k for k in self._cache
+                if k[0] == path or os.path.abspath(k[0]) == os.path.abspath(path)
+            ]
+            for k in stale_keys:
+                del self._cache[k]
+
+            # Enforce max_size via LRU eviction
+            while len(self._cache) >= self.max_size:
+                self._cache.popitem(last=False)
+
+            self._cache[cache_key] = CacheEntry(
+                df=df.copy(),
+                created_at=now,
+                last_accessed=now,
+            )
+
+    def invalidate(self, path: str) -> None:
+        """Remove any cached entries for the specified file path."""
+        with self._lock:
+            keys_to_del = [
+                k for k in self._cache
+                if k[0] == path or os.path.abspath(k[0]) == os.path.abspath(path)
+            ]
+            for k in keys_to_del:
+                del self._cache[k]
+
+    def clear(self) -> None:
+        """Clear all cached entries and reset metrics."""
+        with self._lock:
+            self._cache.clear()
+            self.hits = 0
+            self.misses = 0
+
+    def get_stats(self) -> Dict[str, Any]:
+        """Return cache metrics and state."""
+        with self._lock:
+            return {
+                "size": len(self._cache),
+                "max_size": self.max_size,
+                "ttl_seconds": self.ttl,
+                "hits": self.hits,
+                "misses": self.misses,
+                "keys": list(self._cache.keys()),
+            }
+
+    def __len__(self) -> int:
+        with self._lock:
+            return len(self._cache)
+
+    def __contains__(self, item: Any) -> bool:
+        with self._lock:
+            now = time.time()
+            if isinstance(item, tuple) and len(item) == 2:
+                path, mtime = item
+                key = (str(path), float(mtime))
+                if key in self._cache:
+                    if self.ttl > 0 and (now - self._cache[key].created_at > self.ttl):
+                        del self._cache[key]
+                        return False
+                    return True
+                abs_key = (os.path.abspath(str(path)), float(mtime))
+                if abs_key in self._cache:
+                    if self.ttl > 0 and (now - self._cache[abs_key].created_at > self.ttl):
+                        del self._cache[abs_key]
+                        return False
+                    return True
+                return False
+
+            if isinstance(item, str):
+                for k in list(self._cache.keys()):
+                    if k[0] == item or os.path.abspath(k[0]) == os.path.abspath(item):
+                        if self.ttl > 0 and (now - self._cache[k].created_at > self.ttl):
+                            del self._cache[k]
+                            continue
+                        return True
+                return False
+            return False
+
+    def __getitem__(self, item: Any) -> pd.DataFrame:
+        val = self.get(item)
+        if val is None:
+            raise KeyError(item)
+        return val
+
+    def __setitem__(self, item: Any, df: pd.DataFrame) -> None:
+        self.set(item, df)
+
+    def __iter__(self):
+        with self._lock:
+            return iter(list(self._cache.keys()))
+
+
+# Module-level shared DataFrame cache instance
+dataframe_cache = DataFrameCache()
+
+
+def get_dataframe_cache() -> DataFrameCache:
+    """Get the module-level DataFrame cache singleton."""
+    return dataframe_cache
 
 
 class PandasAgent:
@@ -26,8 +267,9 @@ class PandasAgent:
     and then summarizing the result.
     """
 
-    def __init__(self):
+    def __init__(self, cache: Optional[DataFrameCache] = None):
         self.settings = get_settings()
+        self.cache: DataFrameCache = cache if cache is not None else dataframe_cache
 
     async def run(self, query: str, file_paths: List[str]) -> str:
         """
@@ -40,18 +282,36 @@ class PandasAgent:
         schemas = {}
         for idx, path in enumerate(file_paths):
             try:
-                if path.lower().endswith((".xlsx", ".xls")):
-                    df = pd.read_excel(path, nrows=5)
-                    df_full = pd.read_excel(path)
+                try:
+                    file_mtime = os.path.getmtime(path)
+                except OSError:
+                    file_mtime = None
+
+                # Check cache first to avoid re-reading from disk
+                cached_df = self.cache.get(path, file_mtime) if file_mtime is not None else None
+                if cached_df is not None:
+                    df = cached_df.head(5)
+                    total_rows = len(cached_df)
                 else:
-                    df = pd.read_csv(path, nrows=5)
-                    df_full = pd.read_csv(path)
+                    if path.lower().endswith((".xlsx", ".xls")):
+                        df = pd.read_excel(path, nrows=5)
+                        df_full = pd.read_excel(path)
+                    else:
+                        df = pd.read_csv(path, nrows=5)
+                        df_full = pd.read_csv(path)
+                    if file_mtime is not None:
+                        self.cache.set(path, df_full, file_mtime)
+                    else:
+                        self.cache.set(path, df_full)
+                    total_rows = len(df_full)
+
                 schemas[f"df_{idx}"] = {
                     "path": path,
+                    "mtime": file_mtime,
                     "columns": list(df.columns),
                     "dtypes": {col: str(dt) for col, dt in df.dtypes.items()},
                     "sample": df.head(2).to_dict(orient="records"),
-                    "total_rows": len(df_full),
+                    "total_rows": total_rows,
                 }
             except Exception as e:
                 logger.warning("Failed to load schema for %s: %s", path, e)
@@ -134,79 +394,39 @@ class PandasAgent:
     async def _execute_code(self, code: str, schemas: Dict[str, Any]) -> str:
         """Safely execute the generated Pandas code with hardened security checks."""
 
-        # ── Security Check: comprehensive AST analysis ──────
-        try:
-            tree = ast.parse(code)
-            for node in ast.walk(tree):
-                # Block unauthorized imports
-                if isinstance(node, (ast.Import, ast.ImportFrom)):
-                    allowed_modules = {"pandas", "pd", "numpy", "np", "math", "datetime"}
-                    for alias in node.names:
-                        module_name = alias.name.split(".")[0]
-                        if module_name not in allowed_modules:
-                            return (
-                                f"Execution Error: Import of '{alias.name}' is not allowed "
-                                "for security reasons."
-                            )
-                    if isinstance(node, ast.ImportFrom) and node.module:
-                        root_module = node.module.split(".")[0]
-                        if root_module not in allowed_modules:
-                            return (
-                                f"Execution Error: Import from '{node.module}' is not allowed "
-                                "for security reasons."
-                            )
+        # ── Security Check: comprehensive AST analysis via GuardrailService ──
+        from backend.security.guardrails import GuardrailService
 
-                # Block dangerous function calls
-                if isinstance(node, ast.Call):
-                    func = node.func
-                    dangerous_funcs = {
-                        "eval", "exec", "compile", "__import__",
-                        "open", "getattr", "setattr", "delattr",
-                        "globals", "locals", "vars", "dir",
-                        "breakpoint", "exit", "quit",
-                    }
-                    if isinstance(func, ast.Name) and func.id in dangerous_funcs:
-                        return (
-                            f"Execution Error: Call to '{func.id}()' is not allowed "
-                            "for security reasons."
-                        )
-                    # Block method calls like os.system(), subprocess.run(), file-writing
-                    if isinstance(func, ast.Attribute):
-                        dangerous_methods = {
-                            "system", "popen", "run", "call", "check_output",
-                            # File-writing methods (data exfiltration prevention)
-                            "to_csv", "to_excel", "to_pickle", "to_parquet",
-                            "to_hdf", "to_feather", "to_json",
-                        }
-                        if func.attr in dangerous_methods:
-                            return (
-                                f"Execution Error: Call to '.{func.attr}()' is not allowed "
-                                "for security reasons."
-                            )
+        code_check = GuardrailService.validate_code(code)
+        if not code_check.is_safe:
+            return f"Execution Error: {code_check.error_message}"
 
-                # Block dangerous attribute access
-                if isinstance(node, ast.Attribute):
-                    dangerous_attrs = {
-                        "__subclasses__", "__bases__", "__globals__",
-                        "__code__", "__builtins__", "__class__",
-                        "__mro__", "__dict__",
-                    }
-                    if node.attr in dangerous_attrs:
-                        return (
-                            f"Execution Error: Access to '{node.attr}' is not allowed "
-                            "for security reasons."
-                        )
-
-        except SyntaxError as e:
-            return f"Syntax Error in generated code: {e}"
-
-        # Load the full dataframes into the local execution context
+        # Load the full dataframes into the local execution context (using cache if mtime matches)
         exec_locals = {}
         for df_name, info in schemas.items():
-            if info["path"].lower().endswith((".xlsx", ".xls")):
-                exec_locals[df_name] = pd.read_excel(info["path"])
+            path = info["path"]
+            mtime = info.get("mtime")
+            if mtime is None:
+                try:
+                    mtime = os.path.getmtime(path)
+                except OSError:
+                    mtime = None
+
+            cached_df = self.cache.get(path, mtime) if mtime is not None else None
+            if cached_df is not None:
+                logger.debug("DataFrame cache HIT for %s", path)
+                exec_locals[df_name] = cached_df.copy()
             else:
-                exec_locals[df_name] = pd.read_csv(info["path"])
+                logger.debug("DataFrame cache MISS for %s", path)
+                if path.lower().endswith((".xlsx", ".xls")):
+                    df = pd.read_excel(path)
+                else:
+                    df = pd.read_csv(path)
+                if mtime is not None:
+                    self.cache.set(path, df, mtime)
+                else:
+                    self.cache.set(path, df)
+                exec_locals[df_name] = df.copy()
 
         import numpy as np
 

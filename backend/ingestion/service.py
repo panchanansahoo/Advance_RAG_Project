@@ -67,15 +67,19 @@ class IngestionService:
             if not processor:
                 raise ValueError(f"No processor available for extension: {ext}")
 
-            # 2. Extract content
+            # 2. Extract content (downloading from S3 to a temp file if needed)
+            from backend.storage import get_storage_backend
+            storage = get_storage_backend()
             logger.info("Processing document: %s (%s)", document.filename, ext)
-            processed_contents = await processor.process(
-                file_path=document.file_path,
-                metadata={
-                    "document_id": str(document_id),
-                    "filename": document.filename,
-                },
-            )
+            with storage.get_local_path(document.file_path) as local_file_path:
+                processed_contents = await processor.process(
+                    file_path=local_file_path,
+                    metadata={
+                        "document_id": str(document_id),
+                        "filename": document.filename,
+                        "storage_path": document.file_path,
+                    },
+                )
 
             if not processed_contents:
                 raise ValueError("No content extracted from document")
@@ -106,6 +110,24 @@ class IngestionService:
 
             if not all_chunk_data:
                 raise ValueError("No chunks generated from content")
+
+            # 3.4 Anthropic-style contextual chunking: prepend compact metadata header
+            for chunk in all_chunk_data:
+                header = f"[Document: {document.filename}"
+                if chunk.section:
+                    header += f" | Section: {chunk.section}"
+                if chunk.page_number:
+                    header += f" | Page: {chunk.page_number}"
+                header += "]\n"
+                if not chunk.content.startswith(header) and not chunk.content.startswith("[Document:"):
+                    chunk.content = header + chunk.content
+
+            # 3.5 Sanitize chunks against indirect prompt injection if guardrails are enabled
+            if getattr(self.settings, "guardrails_enabled", True) and getattr(self.settings, "guardrails_chunk_sanitization", True):
+                from backend.security.guardrails import get_guardrails
+                guard = get_guardrails()
+                for chunk in all_chunk_data:
+                    chunk.content = guard.sanitize_chunk_content(chunk.content)
 
             logger.info("Generated %d chunks from document", len(all_chunk_data))
 

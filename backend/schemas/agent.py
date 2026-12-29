@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 class ToolCall(BaseModel):
     tool_name: Literal[
         "hybrid_search", "graph_search", "pandas_qa",
-        "web_search", "final_answer",
+        "vision_qa", "web_search", "final_answer",
     ]
     query: str = Field(description="The query or code to execute with the tool.")
     reasoning: str = Field(description="Why this tool is being called.")
@@ -66,3 +66,5 @@ class AgentState(BaseModel):
         default=0,
         description="Number of self-correction retries performed.",
     )
+    input_tokens: int = Field(default=0, description="Total estimated input tokens used by agent.")
+    output_tokens: int = Field(default=0, description="Total estimated output tokens used by agent.")

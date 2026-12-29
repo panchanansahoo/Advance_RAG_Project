@@ -215,6 +215,9 @@ class ExperimentRunner:
         latencies: List[float] = []
         total_input_tokens = 0
         total_output_tokens = 0
+        reported_cost_usd = 0.0
+        has_reported_cost = False
+        last_model_name = "gpt-4o-mini"
         successful_queries = 0
 
         for item in dataset:
@@ -254,7 +257,10 @@ class ExperimentRunner:
                 headers = {
                     "X-Internal-Secret": get_settings().auth_secret,
                     "X-Retrieval-Strategy": config.retrieval_strategy,
-                    "X-Reranker-Enabled": str(config.reranker_enabled),
+                    "X-Reranker-Enabled": str(config.reranker_enabled).lower(),
+                    "X-Query-Rewriting-Enabled": str(config.query_rewriting_enabled).lower(),
+                    "X-Context-Compression-Enabled": str(config.context_compression_enabled).lower(),
+                    "X-Verification-Enabled": str(config.verification_enabled).lower(),
                 }
 
                 try:
@@ -272,8 +278,13 @@ class ExperimentRunner:
                             c.get("document_name", "") for c in citations
                         ]
                         meta = data.get("retrieval_metadata", {})
-                        input_tokens = meta.get("input_tokens", 0)
-                        output_tokens = meta.get("output_tokens", 0)
+                        input_tokens = int(meta.get("estimated_input_tokens", meta.get("input_tokens", 0)) or 0)
+                        output_tokens = int(meta.get("estimated_output_tokens", meta.get("output_tokens", 0)) or 0)
+                        if meta.get("llm_model"):
+                            last_model_name = meta["llm_model"]
+                        if meta.get("estimated_cost_usd") is not None and float(meta["estimated_cost_usd"]) > 0:
+                            reported_cost_usd += float(meta["estimated_cost_usd"])
+                            has_reported_cost = True
                         success = True
                     else:
                         answer = f"HTTP {resp.status_code}"
@@ -334,8 +345,10 @@ class ExperimentRunner:
             "throughput_qps": round(len(dataset) / max(total_wall, 0.001), 2),
             "total_input_tokens": float(total_input_tokens),
             "total_output_tokens": float(total_output_tokens),
-            "estimated_cost_usd": estimate_cost(
-                total_input_tokens, total_output_tokens
+            "estimated_cost_usd": (
+                round(reported_cost_usd, 6)
+                if has_reported_cost
+                else estimate_cost(total_input_tokens, total_output_tokens, model_name=last_model_name)
             ),
         }
 

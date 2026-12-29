@@ -72,6 +72,7 @@ class HybridRetriever:
         top_k: int = 5,
         document_ids: Optional[List[UUID]] = None,
         owner_key: Optional[str] = None,
+        strategy_override: Optional[str] = None,
     ) -> List[HybridSearchResult]:
         """
         Perform hybrid retrieval with RRF fusion.
@@ -90,7 +91,7 @@ class HybridRetriever:
         Returns:
             List of HybridSearchResult sorted by fused score.
         """
-        strategy = self.settings.retrieval_strategy.lower()
+        strategy = (strategy_override or self.settings.retrieval_strategy).lower()
         doc_id_strs = [str(d) for d in document_ids] if document_ids else None
 
         vector_results: List[VectorSearchResult] = []
@@ -103,14 +104,36 @@ class HybridRetriever:
                 filters = None
                 if doc_id_strs:
                     filters = {"document_id": doc_id_strs}
-                elif owner_key is not None:
-                    filters = {"owner_key": owner_key}
+                # NOTE: We intentionally skip owner_key filtering at the vector
+                # store level.  ChromaDB (and many vector DBs) cannot express
+                # "owner_key == X  OR  owner_key IS MISSING" in a single where
+                # clause, so filtering here excluded all legacy chunks that were
+                # ingested without an owner_key.  Instead, we apply a lenient
+                # post-retrieval owner_key check below that keeps chunks whose
+                # owner_key is missing/empty *or* matches the current user.
                 vector_top_k = max(top_k * 3, self.settings.bm25_top_k)
                 vector_results = await self.vector_store.search(
                     query_embedding=query_embedding,
                     top_k=vector_top_k,
                     filters=filters,
                 )
+
+                # Post-retrieval owner_key filter: keep chunks that belong to
+                # the current user OR have no owner_key set (legacy/shared data).
+                if owner_key is not None and not doc_id_strs:
+                    filtered = []
+                    for r in vector_results:
+                        chunk_owner = r.payload.get("owner_key")
+                        # Allow through if: no owner_key, empty, "None", or matches
+                        if not chunk_owner or chunk_owner in ("", "None", "MISSING") or chunk_owner == owner_key:
+                            filtered.append(r)
+                    if len(filtered) < len(vector_results):
+                        logger.info(
+                            "Owner-key post-filter: %d -> %d results (owner=%s)",
+                            len(vector_results), len(filtered), owner_key[:30],
+                        )
+                    vector_results = filtered
+
                 logger.info("Vector search returned %d results", len(vector_results))
 
         async def _run_bm25():

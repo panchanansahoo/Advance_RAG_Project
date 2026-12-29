@@ -4,6 +4,11 @@ from backend.retrieval.bm25_search import BM25Index, BM25SearchResult, get_bm25_
 from backend.retrieval.reranker import CrossEncoderReranker, RerankerResult, get_reranker
 from backend.retrieval.context_compressor import ContextCompressor
 from backend.retrieval.service import RetrievalService
+from backend.retrieval.semantic_cache import (
+    SemanticCache,
+    get_semantic_cache,
+    reset_semantic_cache,
+)
 
 __all__ = [
     "Retriever",
@@ -17,4 +22,7 @@ __all__ = [
     "get_reranker",
     "ContextCompressor",
     "RetrievalService",
+    "SemanticCache",
+    "get_semantic_cache",
+    "reset_semantic_cache",
 ]

@@ -64,12 +64,19 @@ async def health_check(db: AsyncSession = Depends(get_db)):
         from backend.retrieval.vector_store import get_vector_store
 
         vs = get_vector_store()
-        if hasattr(vs, "_get_client"):
-            vs._get_client().heartbeat()
+        if hasattr(vs, "_index") and vs._index is not None:
+            # Pinecone: verify connectivity via count()
+            vec_count = await vs.count()
+            checks["vector_store"] = f"ok ({vec_count} vectors)"
+        elif hasattr(vs, "_get_client"):
+            client = vs._get_client()
+            if hasattr(client, "heartbeat"):
+                client.heartbeat()
             checks["vector_store"] = "ok"
         elif hasattr(vs, "_client") and vs._client is not None:
             # ChromaDB: heartbeat or list_collections
-            vs._client.heartbeat()
+            if hasattr(vs._client, "heartbeat"):
+                vs._client.heartbeat()
             checks["vector_store"] = "ok"
         elif hasattr(vs, "client"):
             # Qdrant: simple info call

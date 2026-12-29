@@ -33,11 +33,21 @@ logger = logging.getLogger(__name__)
 # Backend URL for calling the query endpoint
 BACKEND_URL = os.environ.get("BACKEND_URL", "http://localhost:8000")
 
-# Approximate pricing per 1M tokens (configurable)
+# Approximate pricing per 1M tokens (USD; configurable)
 MODEL_PRICING = {
     "gpt-4o-mini": {"input": 0.15, "output": 0.60},
     "gpt-4o": {"input": 2.50, "output": 10.00},
     "gpt-3.5-turbo": {"input": 0.50, "output": 1.50},
+    "gemini-1.5-flash": {"input": 0.075, "output": 0.30},
+    "gemini-1.5-pro": {"input": 1.25, "output": 5.00},
+    "gemini-2.0-flash": {"input": 0.10, "output": 0.40},
+    "gemini-2.5-flash": {"input": 0.15, "output": 0.60},
+    "gemini-2.5-flash-lite": {"input": 0.10, "output": 0.40},
+    "gemini-2.5-pro": {"input": 1.25, "output": 10.00},
+    "gemini-3.5-flash-lite": {"input": 0.10, "output": 0.40},
+    "gemini-3.5-flash": {"input": 0.15, "output": 0.60},
+    "llama-3.1-8b-instant": {"input": 0.05, "output": 0.08},
+    "llama-3.3-70b-versatile": {"input": 0.59, "output": 0.79},
 }
 
 
@@ -114,14 +124,23 @@ def ndcg_at_k(
     if not retrieved or not expected:
         return 0.0
 
+    # Deduplicate retrieved sources while preserving first-seen rank order
+    # so multiple chunks from the same document cannot inflate NDCG above 1.0.
+    seen = set()
+    deduped_retrieved: List[str] = []
+    for s in retrieved:
+        if s not in seen:
+            seen.add(s)
+            deduped_retrieved.append(s)
+
     # DCG
     dcg = 0.0
-    for i, source in enumerate(retrieved):
+    for i, source in enumerate(deduped_retrieved):
         rel = 1.0 if source in expected else 0.0
         dcg += rel / math.log2(i + 2)  # +2 because log2(1) = 0
 
     # Ideal DCG (all relevant at the top)
-    ideal_count = min(len(expected), len(retrieved))
+    ideal_count = min(len(expected), len(deduped_retrieved))
     idcg = sum(1.0 / math.log2(i + 2) for i in range(ideal_count))
 
     return dcg / idcg if idcg > 0 else 0.0
@@ -173,9 +192,12 @@ async def run_evaluation(dataset_path: str, output_path: str):
         "ndcg_at_5": [],
     }
 
-    # Token tracking
+    # Token & cost tracking
     total_input_tokens = 0
     total_output_tokens = 0
+    reported_cost_usd = 0.0
+    has_reported_cost = False
+    last_model_name = "gpt-4o-mini"
 
     logger.info("Running %d queries through the pipeline...", len(data))
     start_wall = time.time()
@@ -233,10 +255,17 @@ async def run_evaluation(dataset_path: str, output_path: str):
                             ndcg_at_k(retrieved_source_names, expected_sources, k=5)
                         )
 
-                    # Track token usage from metadata (if available)
+                    # Track token usage & cost from metadata (if available)
                     meta = resp_data.get("retrieval_metadata", {})
-                    total_input_tokens += meta.get("input_tokens", 0)
-                    total_output_tokens += meta.get("output_tokens", 0)
+                    q_in_tokens = int(meta.get("estimated_input_tokens", meta.get("input_tokens", 0)) or 0)
+                    q_out_tokens = int(meta.get("estimated_output_tokens", meta.get("output_tokens", 0)) or 0)
+                    total_input_tokens += q_in_tokens
+                    total_output_tokens += q_out_tokens
+                    if meta.get("llm_model"):
+                        last_model_name = meta["llm_model"]
+                    if meta.get("estimated_cost_usd") is not None and float(meta["estimated_cost_usd"]) > 0:
+                        reported_cost_usd += float(meta["estimated_cost_usd"])
+                        has_reported_cost = True
 
                     results["question"].append(q)
                     results["answer"].append(generated_answer)
@@ -290,8 +319,10 @@ async def run_evaluation(dataset_path: str, output_path: str):
     # Token usage & cost — Task 3.4
     system_scores["total_input_tokens"] = total_input_tokens
     system_scores["total_output_tokens"] = total_output_tokens
-    system_scores["estimated_cost_usd"] = estimate_cost(
-        total_input_tokens, total_output_tokens
+    system_scores["estimated_cost_usd"] = (
+        round(reported_cost_usd, 6)
+        if has_reported_cost
+        else estimate_cost(total_input_tokens, total_output_tokens, model_name=last_model_name)
     )
 
     # ── Compute retrieval metrics ───────────────────────────

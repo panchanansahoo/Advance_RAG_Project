@@ -12,7 +12,7 @@ Task 3.3 component.
 from __future__ import annotations
 
 import logging
-from typing import List, Optional
+from typing import Optional
 
 from backend.config import get_settings
 from backend.generation.llm import get_llm
@@ -37,54 +37,54 @@ class ConversationMemoryManager:
         self,
         messages: list,
         existing_summary: Optional[str] = None,
-    ) -> tuple[str, Optional[str]]:
+        messages_to_summarize: Optional[list] = None,
+    ) -> tuple[str, Optional[str], bool]:
         """
-        Build conversation context from messages.
+        Build context from a persisted summary, new older messages, and recent messages.
 
-        For short conversations: returns raw messages.
-        For long conversations: summarizes older messages, keeps recent ones.
+        The caller supplies only messages not already covered by the summary.
 
         Args:
-            messages: Full list of conversation messages (oldest first).
+            messages: Recent messages, ordered oldest first.
             existing_summary: Previously generated summary (if any).
+            messages_to_summarize: Older messages not yet covered by the summary.
 
         Returns:
-            Tuple of (context_string, updated_summary).
-            The updated_summary should be stored for future calls.
+            Context string, updated summary, and whether summarization succeeded.
         """
-        if not messages:
-            return "", None
+        older = messages_to_summarize or []
+        updated_summary = existing_summary
+        summary_succeeded = False
+        if older:
+            generated_summary = await self._generate_summary(older, existing_summary)
+            if generated_summary is not None:
+                updated_summary = generated_summary
+                summary_succeeded = True
 
-        total = len(messages)
-
-        # Short conversation — just return recent messages
-        if total <= SUMMARY_THRESHOLD:
-            return self._format_messages(messages), existing_summary
-
-        # Long conversation — summarize older messages, keep recent ones
-        recent = messages[-RECENT_MESSAGES_COUNT:]
-        older = messages[:-RECENT_MESSAGES_COUNT]
-
-        # Generate or update summary
-        updated_summary = await self._generate_summary(older, existing_summary)
-
-        # Build combined context
         context_parts = []
         if updated_summary:
             context_parts.append(
                 f"**Conversation Summary** (covers earlier messages):\n{updated_summary}"
             )
-        context_parts.append(
-            "**Recent Messages:**\n" + self._format_messages(recent)
-        )
+        if older and not summary_succeeded:
+            context_parts.append(
+                "**Earlier Messages (summary unavailable):**\n"
+                + self._format_messages(older)
+            )
+        if messages:
+            context_parts.append(
+                "**Recent Messages:**\n" + self._format_messages(messages)
+                if older or updated_summary
+                else self._format_messages(messages)
+            )
 
-        return "\n\n---\n\n".join(context_parts), updated_summary
+        return "\n\n---\n\n".join(context_parts), updated_summary, summary_succeeded
 
     async def _generate_summary(
         self,
         older_messages: list,
         existing_summary: Optional[str] = None,
-    ) -> str:
+    ) -> Optional[str]:
         """
         Generate a progressive summary of older conversation messages.
 
@@ -137,10 +137,10 @@ class ConversationMemoryManager:
                 len(summary),
                 len(older_messages),
             )
-            return summary.strip()
+            return summary.strip() or None
         except Exception as e:
             logger.warning("Failed to generate conversation summary: %s", e)
-            return existing_summary or ""
+            return None
 
     @staticmethod
     def _format_messages(messages: list) -> str:

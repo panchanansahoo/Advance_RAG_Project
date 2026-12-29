@@ -74,6 +74,10 @@ class RetrievalService:
         top_k: Optional[int] = None,
         document_ids: Optional[List[UUID]] = None,
         owner_key: Optional[str] = None,
+        retrieval_strategy: Optional[str] = None,
+        reranker_enabled: Optional[bool] = None,
+        query_rewriting_enabled: Optional[bool] = None,
+        context_compression_enabled: Optional[bool] = None,
     ) -> List[RetrievedChunk]:
         """
         Retrieve and enrich chunks using the full Phase 2 pipeline.
@@ -90,19 +94,23 @@ class RetrievalService:
         """
         settings = get_settings()
         k = top_k or settings.retrieval_top_k
+        eff_strategy = (retrieval_strategy or settings.retrieval_strategy).lower()
+        eff_rerank = settings.reranker_enabled if reranker_enabled is None else reranker_enabled
+        eff_rewrite = settings.query_rewriting_enabled if query_rewriting_enabled is None else query_rewriting_enabled
+        eff_compress = settings.context_compression_enabled if context_compression_enabled is None else context_compression_enabled
 
         # ── Step 1: Query Processing ────────────────────────
         effective_query = query
         query_metadata = {}
 
-        if settings.query_rewriting_enabled:
+        if eff_rewrite:
             try:
                 from backend.processing.query import QueryProcessor
 
                 processor = QueryProcessor()
                 processed = await processor.process(
                     query=query,
-                    rewrite=settings.query_rewriting_enabled,
+                    rewrite=eff_rewrite,
                     expand=settings.query_expansion_enabled,
                     decompose=settings.query_decomposition_enabled,
                 )
@@ -116,13 +124,14 @@ class RetrievalService:
         retriever = self._get_hybrid_retriever()
 
         # Fetch more candidates than needed for reranking
-        fetch_k = k * 3 if settings.reranker_enabled else k
+        fetch_k = k * 3 if eff_rerank else k
 
         hybrid_results = await retriever.retrieve(
             query=effective_query,
             top_k=fetch_k,
             document_ids=document_ids,
             owner_key=owner_key,
+            strategy_override=eff_strategy,
         )
 
         if not hybrid_results:
@@ -163,12 +172,12 @@ class RetrievalService:
         logger.info(
             "Hybrid retrieval returned %d candidates (strategy=%s)",
             len(hybrid_results),
-            settings.retrieval_strategy,
+            eff_strategy,
         )
 
         # ── Step 3: Reranking ───────────────────────────────
         reranked_results = hybrid_results
-        if settings.reranker_enabled and len(hybrid_results) > 1:
+        if eff_rerank and len(hybrid_results) > 1:
             try:
                 reranker = get_reranker()
                 reranked = await reranker.rerank(
@@ -199,7 +208,7 @@ class RetrievalService:
 
         # ── Step 4: Context Compression ─────────────────────
         final_results = reranked_results
-        if settings.context_compression_enabled:
+        if eff_compress:
             try:
                 compressor = self._get_compressor()
                 final_results = compressor.compress(reranked_results)
@@ -231,7 +240,7 @@ class RetrievalService:
                         chunk_id=UUID(chunk_id_str) if chunk_id_str else UUID("00000000-0000-0000-0000-000000000000"),
                         document_id=UUID(payload.get("document_id", "00000000-0000-0000-0000-000000000000")),
                         content=payload.get("content", ""),
-                        content_type=ContentType(payload.get("content_type", "text")),
+                        content_type=ContentType(str(payload.get("content_type", "text")).lower()),
                         page_number=payload.get("page_number"),
                         section=payload.get("section"),
                         score=score,
@@ -252,10 +261,10 @@ class RetrievalService:
         logger.info(
             "Retrieval service returned %d chunks (pipeline: query_rewrite=%s, hybrid=%s, rerank=%s, compress=%s)",
             len(retrieved_chunks),
-            settings.query_rewriting_enabled,
-            settings.retrieval_strategy,
-            settings.reranker_enabled,
-            settings.context_compression_enabled,
+            eff_rewrite,
+            eff_strategy,
+            eff_rerank,
+            eff_compress,
         )
 
         return retrieved_chunks

@@ -11,12 +11,14 @@ tool from blocking the entire orchestrator.
 
 import asyncio
 import logging
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Dict, Any, List, Optional, Tuple, TYPE_CHECKING
 from uuid import UUID
 
 from backend.retrieval.service import RetrievalService
-from backend.retrieval.graph_retriever import GraphRetriever
 from backend.agent.pandas_agent import PandasAgent
+
+if TYPE_CHECKING:
+    from backend.retrieval.graph_retriever import GraphRetriever
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +75,8 @@ class HybridSearchTool:
                         "document_id": str(c.document_id),
                         "document_name": c.source_filename or "Unknown",
                         "chunk_id": str(c.chunk_id),
+                        "page_number": getattr(c, "page_number", None),
+                        "section": getattr(c, "section", None),
                         "content_snippet": c.content[:200],
                         "relevance_score": c.score,
                     }
@@ -91,8 +95,15 @@ class HybridSearchTool:
 class GraphSearchTool:
     """Wrapper around Neo4j Graph Retriever."""
 
-    def __init__(self, graph_retriever: Optional[GraphRetriever] = None):
-        self.graph_retriever = graph_retriever or GraphRetriever()
+    def __init__(self, graph_retriever: Optional["GraphRetriever"] = None):
+        self._graph_retriever = graph_retriever
+
+    @property
+    def graph_retriever(self):
+        if self._graph_retriever is None:
+            from backend.retrieval.graph_retriever import GraphRetriever
+            self._graph_retriever = GraphRetriever()
+        return self._graph_retriever
 
     async def execute(self, query: str) -> Tuple[str, List[float]]:
         """
@@ -150,3 +161,47 @@ class PandasQATool:
         except Exception as e:
             logger.error("PandasQATool failed: %s", e)
             return f"Data analysis encountered an issue. Please try rephrasing your question."
+
+
+class VisionQATool:
+    """Wrapper around the configured VLM for image and chart interpretation."""
+
+    def __init__(self, vlm=None):
+        self._vlm = vlm
+
+    async def execute(self, query: str, image_file_paths: Optional[List[str]]) -> str:
+        """Analyze up to 3 image files to answer a visual question."""
+        if not image_file_paths:
+            return "No image files (.png, .jpg, .jpeg) available for visual analysis."
+
+        try:
+            import os
+            from PIL import Image
+            from backend.processing.vlm import get_vlm
+
+            vlm = self._vlm or get_vlm()
+            parts: List[str] = []
+
+            for img_path in image_file_paths[:3]:
+                try:
+                    with Image.open(img_path) as image:
+                        description = await asyncio.wait_for(
+                            vlm.analyze_image(
+                                image,
+                                prompt=f"Answer this question about the image: {query}",
+                            ),
+                            timeout=_TOOL_TIMEOUT,
+                        )
+                    if description:
+                        parts.append(f"[Image: {os.path.basename(img_path)}]\n{description}")
+                except asyncio.TimeoutError:
+                    logger.error("VisionQATool timed out on %s after %ds", img_path, _TOOL_TIMEOUT)
+                except Exception as img_err:
+                    logger.warning("VisionQATool failed on %s: %s", img_path, img_err)
+
+            if not parts:
+                return "Unable to extract visual insights from the available images."
+            return "\n\n".join(parts)
+        except Exception as e:
+            logger.error("VisionQATool failed: %s", e)
+            return "Visual analysis encountered an issue. Please ensure the image is valid and accessible."

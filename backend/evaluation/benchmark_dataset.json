@@ -17,6 +17,7 @@
     {
         "question": "What is gradient descent?",
         "ground_truth": "Gradient descent is an iterative optimization algorithm used to minimize a loss function by updating model parameters in the direction of the negative gradient. Variants include stochastic gradient descent (SGD), mini-batch GD, and optimizers like Adam.",
+        "expected_sources": ["Machine_Learning_Linear_Regression_Cost_Function_Gradient_Descent_Notes.pdf"],
         "expected_contexts": ["Gradient descent is a first-order iterative optimization algorithm for finding a local minimum of a differentiable function."]
     },
     {
@@ -27,16 +28,19 @@
     {
         "question": "What is a knowledge graph?",
         "ground_truth": "A knowledge graph is a structured representation of information using entities as nodes and relationships as edges. It captures real-world facts like 'Apple (Organization) HEADQUARTERED_IN Cupertino (Location)' and enables multi-hop reasoning over connected entities.",
+        "expected_sources": ["Advanced_Multimodal_Agentic_RAG_PRD.pdf"],
         "expected_contexts": ["A knowledge graph represents facts about entities and their relationships in a graph structure."]
     },
     {
         "question": "How does BM25 differ from vector search?",
         "ground_truth": "BM25 is a keyword-based ranking function that scores documents based on exact term frequency and inverse document frequency. Vector search uses dense embeddings to capture semantic similarity. BM25 excels at exact keyword matching while vector search handles synonyms and paraphrases better.",
+        "expected_sources": ["Advanced_Multimodal_Agentic_RAG_PRD.pdf"],
         "expected_contexts": ["BM25 is a bag-of-words retrieval function that ranks documents based on query term frequency."]
     },
     {
         "question": "What is cross-encoder reranking?",
         "ground_truth": "Cross-encoder reranking is a technique where a model jointly processes the query and each candidate document pair to produce a fine-grained relevance score. Unlike bi-encoders which encode query and document separately, cross-encoders see both together, yielding more accurate relevance assessment at the cost of being slower.",
+        "expected_sources": ["Advanced_Multimodal_Agentic_RAG_PRD.pdf"],
         "expected_contexts": ["A cross-encoder takes a pair of texts as input and directly outputs a similarity score."]
     },
     {

@@ -67,7 +67,7 @@ class GeminiLLM(BaseLLM):
         )
 
         models_to_try = [self._model]
-        for fb in ["gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-3.5-flash"]:
+        for fb in ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-flash-latest", "gemini-3.5-flash-lite"]:
             if fb not in models_to_try:
                 models_to_try.append(fb)
 
@@ -108,17 +108,34 @@ class GeminiLLM(BaseLLM):
                     err_str = str(e).lower()
                     is_transient = any(
                         kw in err_str
-                        for kw in ("rate limit", "quota", "503", "500", "overloaded", "resource", "not_found", "404")
-                    )
+                        for kw in ("rate limit", "quota", "503", "500", "overloaded", "resource_exhausted")
+                    ) and not any(kw in err_str for kw in ("not_found", "404", "invalid_argument", "unregistered", "no longer available"))
                     logger.warning(
                         "Gemini error on attempt %d/%d (model=%s): %s",
                         attempt + 1, _MAX_RETRIES, current_model, e,
                     )
                     if not is_transient:
-                        break  # Try next model
+                        break  # Try next model immediately without sleeping
 
                 if attempt < _MAX_RETRIES - 1:
                     await asyncio.sleep(_RETRY_DELAYS[attempt])
+
+        # Automatic provider fallback to Groq if Gemini is unavailable or experiencing high demand
+        try:
+            from backend.config import get_settings
+            _s = get_settings()
+            if _s.groq_api_key and _s.groq_api_key.get_secret_value() and not _s.groq_api_key.get_secret_value().startswith("your-"):
+                logger.warning("Gemini unavailable (%s) — falling back to fast Groq provider", last_error)
+                from backend.generation.llm.groq_llm import GroqLLM
+                fallback_groq = GroqLLM(
+                    api_key=_s.groq_api_key.get_secret_value(),
+                    model="openai/gpt-oss-120b",
+                    temperature=temperature or self._temperature,
+                    max_tokens=max_tokens or self._max_tokens,
+                )
+                return await fallback_groq.generate(messages, temperature=temperature, max_tokens=max_tokens, **kwargs)
+        except Exception as fb_err:
+            logger.debug("Fallback to Groq failed: %s", fb_err)
 
         raise last_error or RuntimeError("Gemini LLM failed after all retries and fallbacks")
 
@@ -142,7 +159,7 @@ class GeminiLLM(BaseLLM):
         )
 
         models_to_try = [self._model]
-        for fb in ["gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-3.5-flash"]:
+        for fb in ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-flash-latest", "gemini-3.5-flash-lite"]:
             if fb not in models_to_try:
                 models_to_try.append(fb)
 
@@ -180,17 +197,36 @@ class GeminiLLM(BaseLLM):
                     err_str = str(e).lower()
                     is_transient = any(
                         kw in err_str
-                        for kw in ("rate limit", "quota", "503", "500", "overloaded", "resource", "not_found", "404")
-                    )
+                        for kw in ("rate limit", "quota", "503", "500", "overloaded", "resource_exhausted")
+                    ) and not any(kw in err_str for kw in ("not_found", "404", "invalid_argument", "unregistered", "no longer available"))
                     logger.warning(
                         "Gemini stream error on attempt %d/%d (model=%s): %s",
                         attempt + 1, _MAX_RETRIES, current_model, e,
                     )
                     if not is_transient:
-                        break  # Try next model
+                        break  # Try next model immediately without sleeping
 
                 if attempt < _MAX_RETRIES - 1:
                     await asyncio.sleep(_RETRY_DELAYS[attempt])
+
+        # Automatic provider fallback to Groq stream if Gemini stream is unavailable
+        try:
+            from backend.config import get_settings
+            _s = get_settings()
+            if _s.groq_api_key and _s.groq_api_key.get_secret_value() and not _s.groq_api_key.get_secret_value().startswith("your-"):
+                logger.warning("Gemini stream unavailable (%s) — falling back to fast Groq stream", last_error)
+                from backend.generation.llm.groq_llm import GroqLLM
+                fallback_groq = GroqLLM(
+                    api_key=_s.groq_api_key.get_secret_value(),
+                    model="openai/gpt-oss-120b",
+                    temperature=temperature or self._temperature,
+                    max_tokens=max_tokens or self._max_tokens,
+                )
+                async for chunk in fallback_groq.generate_stream(messages, temperature=temperature, max_tokens=max_tokens, **kwargs):
+                    yield chunk
+                return
+        except Exception as fb_err:
+            logger.debug("Fallback to Groq stream failed: %s", fb_err)
 
         raise last_error or RuntimeError("Gemini LLM stream failed after all retries and fallbacks")
 

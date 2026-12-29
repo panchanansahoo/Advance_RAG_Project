@@ -196,7 +196,7 @@ class BM25Index:
                     continue
             elif owner_key is not None:
                 doc_owner = payload.get("owner_key")
-                if doc_owner is not None and doc_owner != "" and doc_owner != "None" and doc_owner != owner_key:
+                if doc_owner is not None and doc_owner != "" and doc_owner != "None" and doc_owner != "MISSING" and doc_owner != owner_key:
                     continue
 
             scored_results.append((score, payload))

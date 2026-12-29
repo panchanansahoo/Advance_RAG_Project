@@ -28,7 +28,9 @@ services:
       - key: VECTOR_DB_PROVIDER
         value: chroma # Local persistent vector store
       - key: DATABASE_PROVIDER
-        value: sqlite # Override with DATABASE_URL in Dashboard for Supabase persistence
+        value: postgres
+      - key: DATABASE_URL
+        sync: false # Set to the Supabase PostgreSQL connection pooler URI
       - key: OPENAI_API_KEY
         sync: false # Set in Render Dashboard -> Environment
       - key: GOOGLE_API_KEY
@@ -36,9 +38,9 @@ services:
       - key: GROQ_API_KEY
         sync: false # Optional, set if using Groq
       - key: SUPABASE_URL
-        sync: false # Set in Render Dashboard (e.g. https://<project-ref>.supabase.co)
+        sync: false # Optional: Supabase Auth project URL
       - key: SUPABASE_ANON_KEY
-        sync: false # Set in Render Dashboard (anon public key)
+        sync: false # Optional: Supabase Auth anon/public key
       - key: USAGE_WINDOW_DAYS
         value: "30"
       - key: USAGE_MAX_TOKENS

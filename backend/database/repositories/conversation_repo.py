@@ -5,7 +5,9 @@ from __future__ import annotations
 from typing import List, Optional
 from uuid import UUID
 
-from sqlalchemy import select, func
+from datetime import datetime, timezone
+
+from sqlalchemy import select, func, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -115,6 +117,11 @@ class ConversationRepository:
             metadata_=metadata or {},
         )
         self.session.add(message)
+        await self.session.execute(
+            update(Conversation)
+            .where(Conversation.id == conversation_id)
+            .values(updated_at=datetime.now(timezone.utc))
+        )
         await self.session.commit()
         await self.session.refresh(message)
         return message
@@ -146,3 +153,68 @@ class ConversationRepository:
         # Return in chronological order
         messages.reverse()
         return messages
+
+    async def get_memory_data(
+        self,
+        conversation_id: UUID,
+        owner_key: Optional[str] = None,
+        summary_threshold: int = 12,
+        recent_count: int = 6,
+    ) -> tuple[Optional[Conversation], List[Message], List[Message], int]:
+        """Load a conversation's unsummarized older messages and recent context."""
+        conversation_filters = [Conversation.id == conversation_id]
+        if owner_key is not None:
+            conversation_filters.append(Conversation.owner_key == owner_key)
+        result = await self.session.execute(
+            select(Conversation).where(*conversation_filters)
+        )
+        conversation = result.scalar_one_or_none()
+        if conversation is None:
+            return None, [], [], 0
+
+        count_result = await self.session.execute(
+            select(func.count(Message.id)).where(
+                Message.conversation_id == conversation_id
+            )
+        )
+        total_count = count_result.scalar_one()
+        recent_limit = (
+            recent_count if total_count > summary_threshold else summary_threshold
+        )
+        recent_result = await self.session.execute(
+            select(Message)
+            .where(Message.conversation_id == conversation_id)
+            .order_by(Message.created_at.desc(), Message.id.desc())
+            .limit(recent_limit)
+        )
+        recent_messages = list(recent_result.scalars().all())
+        recent_messages.reverse()
+
+        older_count = total_count - len(recent_messages)
+        summarized_count = min(
+            max(conversation.memory_message_count or 0, 0), older_count
+        )
+        pending_count = older_count - summarized_count
+        pending_messages: List[Message] = []
+        if pending_count:
+            pending_result = await self.session.execute(
+                select(Message)
+                .where(Message.conversation_id == conversation_id)
+                .order_by(Message.created_at.asc(), Message.id.asc())
+                .offset(summarized_count)
+                .limit(pending_count)
+            )
+            pending_messages = list(pending_result.scalars().all())
+
+        return conversation, pending_messages, recent_messages, total_count
+
+    async def update_memory_summary(
+        self,
+        conversation: Conversation,
+        summary: str,
+        summarized_message_count: int,
+    ) -> None:
+        """Persist a summary and the number of messages it covers."""
+        conversation.memory_summary = summary
+        conversation.memory_message_count = summarized_message_count
+        await self.session.commit()

@@ -387,6 +387,40 @@ body {
     height: 14px;
 }
 
+.conv-edit-container {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    min-width: 0;
+}
+
+.conv-rename-input {
+    flex: 1;
+    min-width: 0;
+    background: var(--bg-input);
+    border: 1px solid var(--accent-primary);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 0.82rem;
+    padding: 3px 8px;
+    outline: none;
+    box-shadow: 0 0 0 2px var(--accent-glow);
+}
+
+.conv-save-btn {
+    color: var(--accent-primary) !important;
+}
+
+.conv-save-btn:hover {
+    background: var(--accent-glow) !important;
+}
+
+.conv-cancel-btn:hover {
+    background: var(--bg-hover) !important;
+}
+
 /* Documents Section */
 .sidebar-documents {
     flex-shrink: 0;
@@ -1049,6 +1083,7 @@ body {
     align-items: center;
     gap: 8px;
     margin-bottom: 4px;
+    flex-wrap: wrap;
 }
 
 .assistant-avatar {
@@ -1072,6 +1107,113 @@ body {
     font-size: 0.82rem;
     font-weight: 600;
     color: var(--text-primary);
+}
+
+/* ── Visual Metadata Badges ───────────────────────────────── */
+.message-metadata-badges {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-left: 6px;
+}
+
+.metadata-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: var(--radius-full);
+    font-size: 0.72rem;
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: nowrap;
+    border: 1px solid var(--border-color);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-secondary);
+    transition: all var(--transition-fast);
+    user-select: none;
+}
+
+.metadata-badge:hover {
+    filter: brightness(1.15);
+}
+
+/* Emerald badge: Cached */
+.metadata-badge.badge-cached {
+    background: rgba(16, 163, 127, 0.12);
+    border-color: rgba(16, 163, 127, 0.35);
+    color: #10b981;
+}
+
+/* Route Badges */
+.metadata-badge.badge-route {
+    background: rgba(91, 156, 246, 0.12);
+    border-color: rgba(91, 156, 246, 0.3);
+    color: #60a5fa;
+}
+
+.metadata-badge.badge-route-rag {
+    background: rgba(91, 156, 246, 0.12);
+    border-color: rgba(91, 156, 246, 0.35);
+    color: #60a5fa;
+}
+
+.metadata-badge.badge-route-structured_data,
+.metadata-badge.badge-route-structured-data {
+    background: rgba(245, 158, 11, 0.12);
+    border-color: rgba(245, 158, 11, 0.35);
+    color: #fbbf24;
+}
+
+.metadata-badge.badge-route-agentic {
+    background: rgba(171, 104, 255, 0.12);
+    border-color: rgba(171, 104, 255, 0.35);
+    color: #c084fc;
+}
+
+.metadata-badge.badge-route-visual {
+    background: rgba(56, 189, 248, 0.12);
+    border-color: rgba(56, 189, 248, 0.35);
+    color: #38bdf8;
+}
+
+.metadata-badge.badge-route-chitchat {
+    background: rgba(148, 163, 184, 0.12);
+    border-color: rgba(148, 163, 184, 0.3);
+    color: #94a3b8;
+}
+
+/* Model Tier Badges */
+.metadata-badge.badge-model-tier {
+    background: rgba(168, 85, 247, 0.12);
+    border-color: rgba(168, 85, 247, 0.3);
+    color: #d8b4fe;
+}
+
+.metadata-badge.badge-tier-fast {
+    background: rgba(34, 197, 94, 0.12);
+    border-color: rgba(34, 197, 94, 0.35);
+    color: #4ade80;
+}
+
+.metadata-badge.badge-tier-reasoning {
+    background: rgba(168, 85, 247, 0.12);
+    border-color: rgba(168, 85, 247, 0.35);
+    color: #d8b4fe;
+}
+
+.metadata-badge.badge-tier-vision {
+    background: rgba(236, 72, 153, 0.12);
+    border-color: rgba(236, 72, 153, 0.35);
+    color: #f472b6;
+}
+
+/* Shield Badge: Guardrail Verified */
+.metadata-badge.badge-guardrail {
+    background: rgba(20, 184, 166, 0.12);
+    border-color: rgba(20, 184, 166, 0.32);
+    color: #2dd4bf;
 }
 
 .message-assistant .message-content {
@@ -1417,6 +1559,7 @@ body {
     line-height: 1.4;
     display: -webkit-box;
     -webkit-line-clamp: 2;
+    line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
@@ -2048,6 +2191,12 @@ body {
         padding: 0 0 0 8px;
         font-size: 0.9rem;
         line-height: 1.65;
+    }
+
+    .message-metadata-badges {
+        margin-left: 0;
+        margin-top: 2px;
+        width: 100%;
     }
 
     .message-assistant .message-content pre {

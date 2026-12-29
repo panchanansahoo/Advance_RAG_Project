@@ -78,6 +78,31 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning("BM25 index loading skipped: %s", e)
 
+    # Pre-warm embedding and retrieval models in background to avoid first-query cold starts
+    try:
+        import asyncio
+
+        async def _prewarm_models():
+            try:
+                from backend.embeddings import get_embedding_provider
+                provider = get_embedding_provider()
+                await provider.embed_query("warmup")
+                logger.info("Embedding provider pre-warmed")
+            except Exception as w_err:
+                logger.debug("Embedding pre-warm skipped: %s", w_err)
+
+            try:
+                from backend.retrieval.reranker import get_reranker
+                reranker = get_reranker()
+                await asyncio.to_thread(reranker._load_model)
+                logger.info("Reranker model pre-warmed")
+            except Exception as r_err:
+                logger.debug("Reranker pre-warm skipped: %s", r_err)
+
+        asyncio.create_task(_prewarm_models())
+    except Exception as e:
+        logger.debug("Pre-warm scheduling skipped: %s", e)
+
     yield
 
     # Shutdown

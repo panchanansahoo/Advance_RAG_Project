@@ -148,11 +148,16 @@ class Settings(BaseSettings):
         return base
 
     # ── Vector Database ─────────────────────────────────────
-    vector_db_provider: str = "chroma"
+    vector_db_provider: str = "chroma"  # "chroma", "qdrant", or "pinecone"
     qdrant_host: str = "localhost"
     qdrant_port: int = 6333
     qdrant_collection: str = "documents"
     chroma_persist_dir: str = "./chroma_data"
+    pinecone_api_key: Optional[SecretStr] = None
+    pinecone_index: str = "advanced-rag"
+    pinecone_cloud: str = "aws"
+    pinecone_region: str = "us-east-1"
+    pinecone_namespace: Optional[str] = None
 
     # ── Embeddings ──────────────────────────────────────────
     embedding_provider: str = "sentence_transformer"
@@ -185,16 +190,22 @@ class Settings(BaseSettings):
             }:
                 raise ValueError("AUTH_SECRET must be configured in production")
 
-        placeholders = {"your-openai-api-key-here", "your-google-api-key-here", "", "changeme"}
+        placeholders = {"your-openai-api-key-here", "your-google-api-key-here", "", "changeme", "your-pinecone-api-key-here"}
         if self.openai_api_key and self.openai_api_key.get_secret_value().lower() in placeholders:
             _log.warning("OPENAI_API_KEY looks like a placeholder — OpenAI features will fail")
         if self.google_api_key and self.google_api_key.get_secret_value().lower() in placeholders:
             _log.warning("GOOGLE_API_KEY looks like a placeholder — Gemini features will fail")
         if self.groq_api_key and self.groq_api_key.get_secret_value().lower() in placeholders:
             _log.warning("GROQ_API_KEY looks like a placeholder — Groq features will fail")
+        if self.pinecone_api_key and self.pinecone_api_key.get_secret_value().lower() in placeholders:
+            _log.warning("PINECONE_API_KEY looks like a placeholder — Pinecone features will fail")
         return self
 
-    # ── Ingestion ───────────────────────────────────────────
+    # ── Ingestion & Storage ─────────────────────────────────
+    storage_provider: str = "local"  # "local" or "s3"
+    s3_bucket: Optional[str] = None
+    s3_region: str = "us-east-1"
+    s3_prefix: str = "documents/"
     upload_dir: str = "./uploads"
     max_file_size_mb: int = 50
     allowed_extensions: List[str] = [
@@ -241,13 +252,19 @@ class Settings(BaseSettings):
     reranker_top_k: int = 7  # Final top-K after reranking
 
     # ── Query Processing (Phase 2) ─────────────────────────
-    query_rewriting_enabled: bool = True
+    query_rewriting_enabled: bool = False  # Off by default for rapid retrieval; adaptive when enabled
     query_expansion_enabled: bool = False  # Off by default, uses extra LLM calls
     query_decomposition_enabled: bool = False  # For Phase 6 agentic
 
     # ── Context Compression (Phase 2) ──────────────────────
     context_compression_enabled: bool = True
     max_context_tokens: int = 12000  # Max tokens sent to LLM
+
+    # ── Semantic Cache (Low-Latency Response Caching) ──────
+    semantic_cache_enabled: bool = True
+    semantic_cache_threshold: float = 0.92  # Cosine similarity threshold (0.0 to 1.0)
+    semantic_cache_ttl_seconds: int = 86400  # Default 24 hours
+    semantic_cache_max_entries: int = 2000  # Max cached queries before LRU eviction
 
     # ── Multimodal Processing (Phase 3) ────────────────────
     ocr_enabled: bool = True
@@ -258,6 +275,14 @@ class Settings(BaseSettings):
     # ── Agentic & Routing (Phase 4) ────────────────────────
     query_routing_enabled: bool = True
     pandas_execution_timeout: int = 15  # seconds before killing pandas code
+
+    # ── Model Routing (Intent-based Model Tiering) ──────────
+    model_routing_enabled: bool = True
+    llm_fast_model: str = "gpt-4o-mini"
+    llm_reasoning_model: str = "gpt-4o"
+    llm_vision_model: str = "gpt-4o"
+    llm_fast_provider: Optional[str] = None
+    llm_reasoning_provider: Optional[str] = None
 
     # ── Knowledge Graph (Phase 5) ──────────────────────────
     neo4j_uri: str = "bolt://localhost:7687"
@@ -275,6 +300,13 @@ class Settings(BaseSettings):
 
     # ── Reliability & Verification (Phase 7) ───────────────
     verification_enabled: bool = True
+
+    # ── Security & Guardrails ──────────────────────────────
+    guardrails_enabled: bool = True
+    guardrails_prompt_injection_check: bool = True
+    guardrails_pii_masking: bool = True
+    guardrails_secret_leak_check: bool = True
+    guardrails_chunk_sanitization: bool = True
 
     # ── Usage Limits ───────────────────────────────────────
     usage_window_days: int = 30

@@ -5,7 +5,6 @@ FastAPI router for document upload, listing, and management.
 from __future__ import annotations
 
 import logging
-import shutil
 import uuid
 from pathlib import Path
 from typing import Optional
@@ -74,20 +73,23 @@ async def upload_document(
         from backend.utils.error_sanitizer import sanitize_error_message
         raise HTTPException(status_code=400, detail=sanitize_error_message(str(e)))
 
-    # Save file to disk
+    # Save file via configured storage backend (local disk or Amazon S3)
     doc_id = uuid.uuid4()
-    upload_dir = settings.upload_path / str(doc_id)
-    upload_dir.mkdir(parents=True, exist_ok=True)
-    file_path = upload_dir / file.filename
+    from backend.storage import get_storage_backend
+    storage = get_storage_backend()
 
     try:
-        with open(file_path, "wb") as f:
-            f.write(contents)
+        file_path = storage.save(
+            doc_id=doc_id,
+            filename=file.filename,
+            contents=contents,
+            content_type=file.content_type,
+        )
     except Exception as e:
         logger.error("Failed to save uploaded file %s: %s", file.filename, e, exc_info=True)
         raise HTTPException(
             status_code=500,
-            detail="We were unable to save the uploaded file. Please verify that the file is not locked or open in another program and try again.",
+            detail="We were unable to save the uploaded file. Please verify storage configuration and try again.",
         )
 
     # Create document record
@@ -270,11 +272,18 @@ async def delete_document(
         cleanup_errors.append("BM25 index")
         logger.error("Failed to remove document from BM25 index: %s", e, exc_info=True)
 
-    # Delete file from disk
+    # Invalidate entries in Semantic Cache
     try:
-        upload_dir = Path(doc.file_path).parent
-        if upload_dir.exists():
-            shutil.rmtree(upload_dir)
+        from backend.retrieval.semantic_cache import get_semantic_cache
+        cache = get_semantic_cache()
+        cache.invalidate_document(str(document_id))
+    except Exception as e:
+        logger.debug("Failed to invalidate semantic cache for %s: %s", document_id, e)
+
+    # Delete file from configured storage backend (local disk or Amazon S3)
+    try:
+        from backend.storage import get_storage_backend
+        get_storage_backend().delete(doc.file_path)
     except Exception as e:
         cleanup_errors.append("uploaded file")
         logger.error("Failed to delete file for %s: %s", document_id, e, exc_info=True)

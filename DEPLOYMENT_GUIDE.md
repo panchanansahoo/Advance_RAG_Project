@@ -52,13 +52,20 @@ In your Render Service Dashboard, go to **Environment** and add:
 - `GOOGLE_API_KEY`: *(your Google Gemini key)*
 - `OPENAI_API_KEY`: *(optional, if using OpenAI)*
 - `GROQ_API_KEY`: *(optional, if using Groq)*
-- `DATABASE_PROVIDER`: `sqlite`
+- `DATABASE_PROVIDER`: `postgres`
+- `DATABASE_URL`: *(Supabase Database > Connection string > URI; use the transaction pooler URI for hosted/serverless deployments)*
+- `SUPABASE_URL` and `SUPABASE_ANON_KEY`: *(optional; set these if using Supabase Auth token verification)*
 - `VECTOR_DB_PROVIDER`: `chroma` (or `qdrant`)
-- `SUPABASE_URL`: *(e.g., `https://<project-ref>.supabase.co`)*
-- `SUPABASE_ANON_KEY`: *(your Supabase anon/public key)*
 - `USAGE_WINDOW_DAYS`: `30`
 - `USAGE_MAX_TOKENS`: `0` *(unlimited; set a positive value to enforce a rolling token limit)*
 - `USAGE_MAX_COST_USD`: `0` *(unlimited; set a positive value to enforce an estimated cost limit)*
+
+The application connects to the database through the PostgreSQL connection string;
+the Supabase API URL and anon key are only for optional Supabase Auth verification.
+Keep the database password in the hosting provider's secret environment-variable settings.
+Supabase PostgreSQL persists relational data, including conversations and their
+summaries. Uploaded files and the configured vector store are separate; use durable
+file storage and a persistent or managed vector store for production deployments.
 
 The project uses the current `google-genai` SDK for Gemini text, embeddings, and vision.
 Configure `GOOGLE_API_KEY` when either the Gemini LLM or embedding/VLM providers are enabled.
@@ -170,3 +177,32 @@ Click **New repository secret** and add the following:
 - [ ] Vercel deployment accessible and loads the ChatGPT-style interface.
 - [ ] Four GitHub repository secrets configured.
 - [ ] Pushing a commit to `main` triggers `.github/workflows/deploy.yml` with green checks.
+
+---
+
+## 7. Alternative: AWS Lambda + API Gateway + S3 Deployment (SAM)
+
+This repository also includes serverless AWS deployment artifacts:
+- `backend/lambda_handler.py` — wraps FastAPI with `Mangum(app, lifespan="off")`
+- `Dockerfile.lambda` — AWS Lambda Python 3.12 container image
+- `template.yaml` — AWS SAM template provisioning an HTTP API Gateway v2, Lambda function, encrypted S3 documents bucket, and CRUD IAM policy
+
+### Deploy with AWS SAM
+
+```bash
+sam build --template-file template.yaml
+sam deploy --guided
+```
+
+During `--guided`, provide `AuthSecret`, `DatabaseUrl`, your LLM/embedding provider API keys (OpenAI, Gemini, or Groq), and vector DB settings (e.g., `pinecone`). The stack outputs:
+- `ApiUrl`: your API Gateway HTTP API endpoint
+- `DocumentsBucketName`: the S3 bucket configured automatically via `STORAGE_PROVIDER=s3` and `S3_BUCKET`
+
+### Deploy without SAM CLI (AWS CLI + Docker on Windows)
+
+```powershell
+.\scripts\deploy_aws.ps1 -Region us-east-1 -StackName rag-assistant `
+  -AuthSecret "<long-random-secret>" -DatabaseUrl "<postgres-uri>" `
+  -LlmProvider gemini -EmbeddingProvider gemini -GoogleApiKey "<key>" `
+  -VectorDbProvider pinecone -PineconeApiKey "<key>"
+```

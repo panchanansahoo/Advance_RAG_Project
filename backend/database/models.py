@@ -100,6 +100,8 @@ class Conversation(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     owner_key = Column(String(512), nullable=True, index=True)
     title = Column(String(512), nullable=True)
+    memory_summary = Column(Text, nullable=True)
+    memory_message_count = Column(Integer, nullable=False, default=0)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(DateTime, onupdate=lambda: datetime.now(timezone.utc), nullable=True)
 

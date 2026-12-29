@@ -123,13 +123,15 @@ class QueryProcessor:
         # except Exception as e:
         #     logger.warning("Intent classification failed: %s", e)
 
-        # Step 3: Query Rewriting
-        if rewrite:
+        # Step 3: Query Rewriting (Adaptive: skip LLM for clear, self-contained queries)
+        if rewrite and self._should_rewrite(query):
             try:
                 result.rewritten = await self._rewrite_query(query)
                 logger.info("Query rewritten: '%s' → '%s'", query[:50], result.rewritten[:50])
             except Exception as e:
                 logger.warning("Query rewriting failed: %s", e)
+        elif rewrite:
+            logger.debug("Query is already well-formed; skipped LLM rewriting to minimize latency")
 
         # Step 4: Query Expansion
         if expand:
@@ -227,7 +229,28 @@ class QueryProcessor:
             logger.warning("Intent classification LLM call failed: %s", e)
             return "factual"
 
-    # ── Query Rewriting ─────────────────────────────────────
+    @staticmethod
+    def _should_rewrite(query: str) -> bool:
+        """
+        Determine if a query actually benefits from an expensive LLM rewrite.
+        Direct questions and standard search queries skip rewriting to cut latency.
+        """
+        clean = query.strip()
+        words = clean.split()
+        # Single-word keyword searches or standard well-formed queries skip LLM rewriting
+        if len(words) <= 2 or len(words) >= 4:
+            # If clearly framed as a complete question or keyword phrase, direct retrieval is best
+            first = words[0].lower().rstrip(",:?") if words else ""
+            if first in {
+                "what", "why", "how", "when", "where", "who", "which", "whose",
+                "is", "are", "can", "could", "would", "should", "does", "do",
+                "explain", "describe", "define", "list", "summarize", "tell",
+                "give", "show", "compare", "contrast", "find"
+            }:
+                return False
+        # Only rewrite if query looks like a fragment with unresolved references
+        has_pronoun_ref = any(w.lower() in {"it", "its", "they", "them", "these", "those"} for w in words)
+        return has_pronoun_ref
 
     async def _rewrite_query(self, query: str) -> str:
         """

@@ -26,6 +26,16 @@ _ESTIMATED_PRICING_PER_MILLION = {
     "gpt-4o-mini": (0.15, 0.60),
     "gpt-4o": (2.50, 10.00),
     "gpt-3.5-turbo": (0.50, 1.50),
+    "gemini-1.5-flash": (0.075, 0.30),
+    "gemini-1.5-pro": (1.25, 5.00),
+    "gemini-2.0-flash": (0.10, 0.40),
+    "gemini-2.5-flash": (0.15, 0.60),
+    "gemini-2.5-flash-lite": (0.10, 0.40),
+    "gemini-2.5-pro": (1.25, 10.00),
+    "gemini-3.5-flash-lite": (0.10, 0.40),
+    "gemini-3.5-flash": (0.15, 0.60),
+    "llama-3.1-8b-instant": (0.05, 0.08),
+    "llama-3.3-70b-versatile": (0.59, 0.79),
 }
 
 
@@ -80,19 +90,26 @@ class GenerationService:
     async def answer(
         self,
         request: QueryRequest,
-        conversation_messages: Optional[list] = None,
+        conversation_messages: Optional[list | str] = None,
         owner_key: Optional[str] = None,
+        model_tier: Optional[str] = None,
+        model_name: Optional[str] = None,
+        retrieval_overrides: Optional[dict] = None,
     ) -> QueryResponse:
         """
         Process a user query and generate a grounded answer.
 
         Args:
             request: The incoming QueryRequest with query, optional filters.
-            conversation_messages: Optional list of prior Message objects for context.
+            conversation_messages: Optional prior messages or preformatted memory context.
+            owner_key: Optional user ownership identifier.
+            model_tier: Optional model tier ('fast', 'reasoning', 'vision').
+            model_name: Optional explicit model override.
 
         Returns:
             QueryResponse with answer, citations, and metadata.
         """
+        llm = get_llm(model_name=model_name, tier=model_tier)
         # 1. Retrieve relevant chunks
         retrieval_started = time.perf_counter()
         chunks = await self.retrieval_service.retrieve_chunks(
@@ -100,22 +117,18 @@ class GenerationService:
             top_k=request.top_k,
             document_ids=request.document_ids,
             owner_key=owner_key,
+            **(retrieval_overrides or {}),
         )
         retrieval_time = time.perf_counter() - retrieval_started
 
         if not chunks:
-            llm = get_llm()
             system_prompt = (
-                "You are an Advanced RAG Assistant known for providing **thorough, in-depth, and comprehensive** answers. "
-                "The user asked a question, but no matching content "
-                "was found in their uploaded documents (or no documents were selected).\n\n"
+                "You are a RAG Assistant. No matching content was found in the user's uploaded documents.\n\n"
                 "Instructions:\n"
-                "1. Begin with a clear notice indicating that no matching information was found in the uploaded documents.\n"
-                "2. Provide a **thorough, detailed, expert-level** answer to the user's question using your general AI knowledge under a clear callout: '> 💡 **General Knowledge Answer**: While your uploaded documents do not cover this question, here is a detailed answer based on AI knowledge:'\n"
-                "   - Include definitions, explanations, examples, comparisons, and practical insights as appropriate.\n"
-                "   - Structure complex topics with sub-headings and bullet points.\n"
-                "   - Aim for responses that would satisfy a knowledgeable professional.\n"
-                "3. Provide a '### Recommended Plan & Next Steps' section offering actionable suggestions (such as what types of documents or data to upload for grounded answers, recommended query refinements, or follow-up steps).\n"
+                "1. Briefly note that no matching information was found in the uploaded documents.\n"
+                "2. Provide a concise answer from general knowledge, labeled with: '> 💡 **From general knowledge** (not from your documents):'\n"
+                "3. Optionally suggest what documents to upload for grounded answers.\n"
+                "Keep your answer focused and compact."
             )
             conv_history = ""
             if conversation_messages:
@@ -159,9 +172,8 @@ class GenerationService:
         if conversation_messages:
             conv_history = format_conversation_history(conversation_messages)
 
-        # 4. Build messages and generate
+        # 4. Build messages and generate (preserving routed model tier/name)
         messages = build_messages(context_prompt, conversation_history=conv_history)
-        llm = get_llm()
         generation_started = time.perf_counter()
         answer = await llm.generate(messages)
         generation_time = time.perf_counter() - generation_started
@@ -192,10 +204,14 @@ class GenerationService:
     async def answer_stream(
         self,
         request: QueryRequest,
-        conversation_messages: Optional[list] = None,
+        conversation_messages: Optional[list | str] = None,
         owner_key: Optional[str] = None,
+        model_tier: Optional[str] = None,
+        model_name: Optional[str] = None,
     ) -> AsyncGenerator[str, None]:
         import json
+
+        llm = get_llm(model_name=model_name, tier=model_tier)
         # 1. Retrieve relevant chunks
         chunks = await self.retrieval_service.retrieve_chunks(
             query=request.query,
@@ -205,18 +221,13 @@ class GenerationService:
         )
 
         if not chunks:
-            llm = get_llm()
             system_prompt = (
-                "You are an Advanced RAG Assistant known for providing **thorough, in-depth, and comprehensive** answers. "
-                "The user asked a question, but no matching content "
-                "was found in their uploaded documents (or no documents were selected).\n\n"
+                "You are a RAG Assistant. No matching content was found in the user's uploaded documents.\n\n"
                 "Instructions:\n"
-                "1. Begin with a clear notice indicating that no matching information was found in the uploaded documents.\n"
-                "2. Provide a **thorough, detailed, expert-level** answer to the user's question using your general AI knowledge under a clear callout: '> 💡 **General Knowledge Answer**: While your uploaded documents do not cover this question, here is a detailed answer based on AI knowledge:'\n"
-                "   - Include definitions, explanations, examples, comparisons, and practical insights as appropriate.\n"
-                "   - Structure complex topics with sub-headings and bullet points.\n"
-                "   - Aim for responses that would satisfy a knowledgeable professional.\n"
-                "3. Provide a '### Recommended Plan & Next Steps' section offering actionable suggestions (such as what types of documents or data to upload for grounded answers, recommended query refinements, or follow-up steps).\n"
+                "1. Briefly note that no matching information was found in the uploaded documents.\n"
+                "2. Provide a concise answer from general knowledge, labeled with: '> 💡 **From general knowledge** (not from your documents):'\n"
+                "3. Optionally suggest what documents to upload for grounded answers.\n"
+                "Keep your answer focused and compact."
             )
             conv_history = ""
             if conversation_messages:
@@ -261,7 +272,6 @@ class GenerationService:
 
         # 5. Build messages and stream
         messages = build_messages(context_prompt, conversation_history=conv_history)
-        llm = get_llm()
         streamed_answer = []
         
         async for text_chunk in llm.generate_stream(messages):

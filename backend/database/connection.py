@@ -118,6 +118,15 @@ async def init_db() -> None:
         )
         if "owner_key" not in columns:
             await conn.execute(text("ALTER TABLE conversations ADD COLUMN owner_key VARCHAR(512)"))
+        if "memory_summary" not in columns:
+            await conn.execute(text("ALTER TABLE conversations ADD COLUMN memory_summary TEXT"))
+        if "memory_message_count" not in columns:
+            await conn.execute(
+                text(
+                    "ALTER TABLE conversations ADD COLUMN "
+                    "memory_message_count INTEGER NOT NULL DEFAULT 0"
+                )
+            )
         document_columns = await conn.run_sync(
             lambda sync_conn: {column["name"] for column in inspect(sync_conn).get_columns("documents")}
         )

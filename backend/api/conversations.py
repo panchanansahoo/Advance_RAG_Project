@@ -7,6 +7,7 @@ PRD §20: Conversation Memory.
 from __future__ import annotations
 
 import logging
+import re
 from typing import List, Optional
 from uuid import UUID
 
@@ -20,6 +21,47 @@ from backend.api.auth import get_user_key
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/conversations", tags=["Conversations"])
+
+
+def generate_conversation_title(query: str) -> str:
+    """Generate a clean, concise ChatGPT-style conversation title from the first prompt."""
+    if not query:
+        return "New Chat"
+
+    text = query.strip()
+
+    # Strip conversational prefixes
+    prefixes = [
+        r"^(?:please\s+)?(?:can|could|would)\s+you\s+(?:please\s+)?(?:tell\s+me|explain|show\s+me|help\s+me\s+with|summarize|give\s+me|find|search\s+for)?\s*",
+        r"^(?:please\s+)?(?:tell\s+me\s+about|explain\s+to\s+me|give\s+me|summarize\s+the|summarize|analyze\s+the|analyze)\s*",
+        r"^(?:what\s+is|what\s+are|what's|who\s+is|who\s+are|where\s+is|how\s+to|how\s+do\s+i|how\s+does)\s*",
+        r"^(?:i\s+want\s+to\s+know\s+about|i\s+need\s+help\s+with)\s*",
+    ]
+    cleaned = text
+    for pat in prefixes:
+        cleaned = re.sub(pat, "", cleaned, flags=re.IGNORECASE).strip()
+
+    if len(cleaned) < 3:
+        cleaned = text
+
+    # Strip optional leading "the "
+    cleaned = re.sub(r"^the\s+", "", cleaned, flags=re.IGNORECASE).strip()
+
+    # Strip trailing punctuation
+    cleaned = re.sub(r"[?!.,:;\"']+$", "", cleaned).strip()
+
+    if cleaned:
+        cleaned = cleaned[0].upper() + cleaned[1:]
+
+    # Truncate at word boundary up to ~42 characters
+    if len(cleaned) > 42:
+        cutoff = cleaned[:42].rfind(" ")
+        if cutoff > 18:
+            cleaned = cleaned[:cutoff].strip() + "..."
+        else:
+            cleaned = cleaned[:40].strip() + "..."
+
+    return cleaned or "New Chat"
 
 
 # ── Schemas ─────────────────────────────────────────────────
@@ -135,6 +177,7 @@ async def get_conversation(
 
 
 @router.put("/{conversation_id}", response_model=ConversationOut)
+@router.patch("/{conversation_id}", response_model=ConversationOut)
 async def update_conversation(
     conversation_id: UUID,
     body: ConversationUpdate,

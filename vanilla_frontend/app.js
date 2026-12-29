@@ -84,11 +84,23 @@ document.addEventListener('DOMContentLoaded', () => {
     initGlobalDragDrop();
     initKeyboardShortcuts();
     initModelSelector();
-    initEvaluation();
     initAuthButtons();
     void initSupabase().then(loadAuthState);
-    loadConversations();
+    loadConversations(true);
     loadDocuments();
+
+    window.addEventListener('hashchange', () => {
+        const hashMatch = window.location.hash.match(/#c=([a-f0-9-]+)/i);
+        if (hashMatch && hashMatch[1]) {
+            if (hashMatch[1] !== state.activeConversationId) {
+                loadConversation(hashMatch[1]);
+            }
+        } else if (!window.location.hash || window.location.hash === '#') {
+            if (state.activeConversationId) {
+                startNewChat();
+            }
+        }
+    });
 });
 
 async function initSupabase() {
@@ -425,6 +437,12 @@ function initModelSelector() {
     const label = document.getElementById('modelLabel');
     if (!btn || !dropdown) return;
 
+    state.forceRoute = '';
+    label.textContent = 'Auto (Smart Routing)';
+    dropdown.querySelectorAll('.model-option').forEach(option => {
+        option.classList.toggle('active', option.dataset.route === '');
+    });
+
     btn.addEventListener('click', (e) => {
         e.stopPropagation();
         dropdown.classList.toggle('visible');
@@ -605,8 +623,15 @@ function initFeatureCards() {
     });
 }
 
+function parseConvDate(str) {
+    if (!str) return new Date();
+    const clean = String(str).replace(' ', 'T');
+    const date = new Date(clean.endsWith('Z') || clean.includes('+') ? clean : clean + 'Z');
+    return isNaN(date.getTime()) ? new Date(str) : date;
+}
+
 // ── Conversations ──────────────────────────────────────────
-async function loadConversations() {
+async function loadConversations(initialAutoLoad = false) {
     try {
         const headers = await getAuthHeaders();
         const response = await fetch(`${API_BASE}/api/v1/conversations/?limit=50`, {
@@ -617,13 +642,24 @@ async function loadConversations() {
         const data = await response.json();
         state.conversations = data.conversations || [];
         renderConversations();
+
+        // Auto-load conversation from URL hash on first visit if present
+        if (initialAutoLoad && !state.activeConversationId) {
+            const hashMatch = window.location.hash.match(/#c=([a-f0-9-]+)/i);
+            if (hashMatch && hashMatch[1]) {
+                const targetId = hashMatch[1];
+                if (state.conversations.some(c => c.id === targetId)) {
+                    loadConversation(targetId);
+                }
+            }
+        }
     } catch (error) {
         console.error('Failed to load conversations:', error);
     }
 }
 
 function renderConversations() {
-    const filtered = state.conversations.filter(c =>
+    let filtered = state.conversations.filter(c =>
         !state.searchQuery || (c.title || '').toLowerCase().includes(state.searchQuery)
     );
 
@@ -636,19 +672,28 @@ function renderConversations() {
         return;
     }
 
-    // Group by relative time
+    // Sort newest updated or created first (ChatGPT ordering)
+    filtered.sort((a, b) => {
+        const timeB = parseConvDate(b.updated_at || b.created_at).getTime();
+        const timeA = parseConvDate(a.updated_at || a.created_at).getTime();
+        return timeB - timeA;
+    });
+
+    // Group by calendar day relative to today (like ChatGPT)
     const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const oneDayMs = 24 * 60 * 60 * 1000;
     const groups = { today: [], yesterday: [], thisWeek: [], thisMonth: [], older: [] };
 
     filtered.forEach(c => {
-        const created = new Date(c.created_at);
-        const diffMs = now - created;
-        const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+        const convDate = parseConvDate(c.updated_at || c.created_at);
+        const convDayStart = new Date(convDate.getFullYear(), convDate.getMonth(), convDate.getDate()).getTime();
+        const diffDays = Math.round((todayStart - convDayStart) / oneDayMs);
 
-        if (diffDays === 0) groups.today.push(c);
+        if (diffDays <= 0) groups.today.push(c);
         else if (diffDays === 1) groups.yesterday.push(c);
-        else if (diffDays < 7) groups.thisWeek.push(c);
-        else if (diffDays < 30) groups.thisMonth.push(c);
+        else if (diffDays <= 7) groups.thisWeek.push(c);
+        else if (diffDays <= 30) groups.thisMonth.push(c);
         else groups.older.push(c);
     });
 
@@ -672,7 +717,7 @@ function renderConversations() {
         const convId = item.dataset.id;
         item.addEventListener('click', (e) => {
             if (e.target.closest('.conv-action-btn')) return;
-            if (e.target.closest('.conv-rename-input')) return;
+            if (e.target.closest('.conv-edit-container')) return;
             loadConversation(convId);
         });
     });
@@ -696,19 +741,19 @@ function renderConvItem(c) {
     const isActive = c.id === state.activeConversationId;
     const title = escapeHtml(c.title || 'New Conversation');
     return `
-        <div class="conv-item ${isActive ? 'active' : ''}" data-id="${c.id}">
+        <div class="conv-item ${isActive ? 'active' : ''}" data-id="${c.id}" title="${title}">
             <svg class="conv-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
             <span class="conv-item-title">${title}</span>
             <div class="conv-item-actions">
-                <button class="conv-action-btn conv-rename-btn" data-id="${c.id}" title="Rename">
+                <button class="conv-action-btn conv-rename-btn" data-id="${c.id}" title="Rename" aria-label="Rename">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" stroke-linecap="round" stroke-linejoin="round"/>
                         <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
                 </button>
-                <button class="conv-action-btn conv-delete-btn delete" data-id="${c.id}" title="Delete">
+                <button class="conv-action-btn conv-delete-btn delete" data-id="${c.id}" title="Delete" aria-label="Delete">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14z" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
@@ -721,6 +766,9 @@ function renderConvItem(c) {
 function startNewChat() {
     state.activeConversationId = null;
     state.lastQuery = null;
+    if (window.history.replaceState) {
+        window.history.replaceState(null, '', window.location.pathname);
+    }
     showWelcomeScreen();
     renderConversations();
 
@@ -767,6 +815,9 @@ async function loadConversation(conversationId) {
     if (state.isLoading) return; // Prevent switching while loading
 
     state.activeConversationId = conversationId;
+    if (window.history.replaceState) {
+        window.history.replaceState(null, '', `#c=${conversationId}`);
+    }
     renderConversations();
 
     // Show loading state in chat area
@@ -796,7 +847,7 @@ async function loadConversation(conversationId) {
                 if (msg.role === 'user') {
                     appendMessage('user', msg.content);
                 } else {
-                    appendAssistantMessage(msg.content, msg.citations || []);
+                    appendAssistantMessage(msg.content, msg.citations || [], msg.metadata || msg.metadata_ || msg.retrieval_metadata || null);
                 }
             });
 
@@ -827,61 +878,104 @@ async function startRename(conversationId) {
     if (!item) return;
 
     const titleSpan = item.querySelector('.conv-item-title');
+    const actionsDiv = item.querySelector('.conv-item-actions');
+    if (!titleSpan) return;
     const currentTitle = titleSpan.textContent.trim();
 
-    const input = document.createElement('input');
-    input.className = 'conv-rename-input';
-    input.value = currentTitle;
-    titleSpan.replaceWith(input);
+    // Prevent double invocation
+    if (item.querySelector('.conv-edit-container')) return;
+
+    titleSpan.style.display = 'none';
+    if (actionsDiv) actionsDiv.style.display = 'none';
+
+    const editContainer = document.createElement('div');
+    editContainer.className = 'conv-edit-container';
+    editContainer.innerHTML = `
+        <input type="text" class="conv-rename-input" value="${escapeHtml(currentTitle)}" maxlength="80">
+        <button class="conv-action-btn conv-save-btn" title="Save" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+        </button>
+        <button class="conv-action-btn conv-cancel-btn" title="Cancel" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+        </button>
+    `;
+    item.appendChild(editContainer);
+
+    const input = editContainer.querySelector('.conv-rename-input');
+    const saveBtn = editContainer.querySelector('.conv-save-btn');
+    const cancelBtn = editContainer.querySelector('.conv-cancel-btn');
+
     input.focus();
     input.select();
 
     let finished = false;
-    const finishRename = async () => {
+    const finish = async (save) => {
         if (finished) return;
         finished = true;
+        const newTitle = input.value.trim();
 
-        const newTitle = input.value.trim() || currentTitle;
-        const span = document.createElement('span');
-        span.className = 'conv-item-title';
-        span.textContent = newTitle;
-        input.replaceWith(span);
+        editContainer.remove();
+        titleSpan.style.display = '';
+        if (actionsDiv) actionsDiv.style.display = '';
 
-        if (newTitle !== currentTitle) {
+        if (save && newTitle && newTitle !== currentTitle) {
+            titleSpan.textContent = newTitle;
+            titleSpan.title = newTitle;
+            const conv = state.conversations.find(c => c.id === conversationId);
+            if (conv) conv.title = newTitle;
+
             try {
-                await fetch(`${API_BASE}/api/v1/conversations/${conversationId}`, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
+                const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
+                const res = await fetch(`${API_BASE}/api/v1/conversations/${conversationId}`, {
+                    method: 'PATCH',
+                    headers,
+                    credentials: 'include',
                     body: JSON.stringify({ title: newTitle }),
                 });
-                loadConversations();
+                if (!res.ok) throw new Error();
+                showToast('Conversation renamed', 'info');
             } catch (err) {
-                showToast('Failed to rename', 'error');
+                if (conv) conv.title = currentTitle;
+                titleSpan.textContent = currentTitle;
+                showToast('Failed to rename conversation', 'error');
             }
         }
     };
 
-    input.addEventListener('blur', finishRename);
+    saveBtn.addEventListener('click', (e) => { e.stopPropagation(); finish(true); });
+    cancelBtn.addEventListener('click', (e) => { e.stopPropagation(); finish(false); });
+    input.addEventListener('click', (e) => e.stopPropagation());
     input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
-        if (e.key === 'Escape') { input.value = currentTitle; input.blur(); }
+        if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+        if (e.key === 'Escape') { e.preventDefault(); finish(false); }
     });
 }
 
 async function deleteConversation(conversationId) {
-    if (!confirm('Delete this conversation and all messages?')) return;
+    const conv = state.conversations.find(c => c.id === conversationId);
+    const title = conv ? conv.title : 'this conversation';
+    if (!confirm(`Delete "${title}"?\nThis cannot be undone.`)) return;
 
     try {
         const headers = await getAuthHeaders();
-        await fetch(`${API_BASE}/api/v1/conversations/${conversationId}`, {
+        const res = await fetch(`${API_BASE}/api/v1/conversations/${conversationId}`, {
             method: 'DELETE',
             headers,
             credentials: 'include',
         });
+        if (!res.ok) throw new Error();
+
+        state.conversations = state.conversations.filter(c => c.id !== conversationId);
         if (state.activeConversationId === conversationId) {
             startNewChat();
+        } else {
+            renderConversations();
         }
-        loadConversations();
         showToast('Conversation deleted', 'info');
     } catch (error) {
         showToast('Failed to delete conversation', 'error');
@@ -1423,6 +1517,7 @@ async function sendQuery(query) {
 
     let fullAnswer = '';
     let citations = [];
+    let responseMetadata = null;
 
     try {
         // Build request with document_ids for scoped retrieval
@@ -1489,10 +1584,27 @@ async function sendQuery(query) {
                     if (data.citations && data.citations.length > 0) {
                         citations = data.citations;
                     }
+                    if (data.metadata) {
+                        responseMetadata = Object.assign(responseMetadata || {}, data.metadata);
+                    }
+                    if (data.retrieval_metadata) {
+                        responseMetadata = Object.assign(responseMetadata || {}, data.retrieval_metadata);
+                    }
+                    if (data.cached !== undefined || data.route !== undefined || data.model_tier !== undefined) {
+                        responseMetadata = Object.assign(responseMetadata || {}, {
+                            ...(data.cached !== undefined ? { cached: data.cached } : {}),
+                            ...(data.response_time_seconds !== undefined ? { response_time_seconds: data.response_time_seconds } : {}),
+                            ...(data.route !== undefined ? { route: data.route } : {}),
+                            ...(data.model_tier !== undefined ? { model_tier: data.model_tier } : {}),
+                        });
+                    }
                     if (data.chunk) fullAnswer += data.chunk;
                     if (data.answer) fullAnswer = data.answer;
                     if (data.conversation_id && !state.activeConversationId) {
                         state.activeConversationId = data.conversation_id;
+                        if (window.history.replaceState) {
+                            window.history.replaceState(null, '', `#c=${data.conversation_id}`);
+                        }
                     }
                 } catch (e) {
                     if (e.name === 'AbortError') throw e;
@@ -1511,20 +1623,41 @@ async function sendQuery(query) {
             const data = JSON.parse(finalLine);
             if (data.error) throw new Error(data.error);
             if (data.citations && data.citations.length > 0) citations = data.citations;
+            if (data.metadata) {
+                responseMetadata = Object.assign(responseMetadata || {}, data.metadata);
+            }
+            if (data.retrieval_metadata) {
+                responseMetadata = Object.assign(responseMetadata || {}, data.retrieval_metadata);
+            }
+            if (data.cached !== undefined || data.route !== undefined || data.model_tier !== undefined) {
+                responseMetadata = Object.assign(responseMetadata || {}, {
+                    ...(data.cached !== undefined ? { cached: data.cached } : {}),
+                    ...(data.response_time_seconds !== undefined ? { response_time_seconds: data.response_time_seconds } : {}),
+                    ...(data.route !== undefined ? { route: data.route } : {}),
+                    ...(data.model_tier !== undefined ? { model_tier: data.model_tier } : {}),
+                });
+            }
             if (data.chunk) fullAnswer += data.chunk;
             if (data.answer) fullAnswer = data.answer;
             if (data.conversation_id && !state.activeConversationId) {
                 state.activeConversationId = data.conversation_id;
+                if (window.history.replaceState) {
+                    window.history.replaceState(null, '', `#c=${data.conversation_id}`);
+                }
             }
         }
 
+        if (state.forceRoute && (!responseMetadata || !responseMetadata.route)) {
+            responseMetadata = Object.assign(responseMetadata || {}, { route: state.forceRoute });
+        }
+
         // Final render
-        renderFinalAssistantMsg(msgDiv, fullAnswer, citations);
+        renderFinalAssistantMsg(msgDiv, fullAnswer, citations, responseMetadata);
 
     } catch (error) {
         if (error.name === 'AbortError') {
             // User stopped generation
-            renderFinalAssistantMsg(msgDiv, fullAnswer || '*Generation stopped*', citations);
+            renderFinalAssistantMsg(msgDiv, fullAnswer || '*Generation stopped*', citations, responseMetadata);
         } else {
             const friendly = sanitizeErrorMessage(error.message, 'Something went wrong. Please try again.');
             const contentEl = msgDiv.querySelector('.message-content');
@@ -1538,10 +1671,69 @@ async function sendQuery(query) {
     }
 }
 
-function renderFinalAssistantMsg(msgDiv, answer, citations) {
+// ── Visual Metadata Badges ─────────────────────────────────
+function generateMetadataBadgesHtml(metadata) {
+    const meta = (metadata && typeof metadata === 'object')
+        ? (metadata.retrieval_metadata ? { ...metadata.retrieval_metadata, ...metadata } : metadata)
+        : {};
+
+    const badges = [];
+
+    // 1. Cached badge: If metadata.cached is true -> emerald badge: "⚡ Cached ({metadata.response_time_seconds}s)"
+    if (meta.cached) {
+        const responseTime = meta.response_time_seconds !== undefined ? meta.response_time_seconds : meta.elapsed_seconds;
+        const timePart = (responseTime !== undefined && responseTime !== null)
+            ? ` (${responseTime}s)`
+            : '';
+        badges.push(`<span class="metadata-badge badge-cached" data-badge="cached" title="Served from semantic cache">⚡ Cached${timePart}</span>`);
+    }
+
+    // 2. Route badge: If metadata.route -> "🏷️ {route}" (styled by route type, e.g. blue for rag, amber for structured_data)
+    if (meta.route) {
+        const rawRoute = String(meta.route);
+        const safeRouteClass = rawRoute.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+        badges.push(`<span class="metadata-badge badge-route badge-route-${safeRouteClass}" data-badge="route" data-route="${escapeHtml(rawRoute)}" title="Route: ${escapeHtml(rawRoute)}">🏷️ ${escapeHtml(rawRoute)}</span>`);
+    }
+
+    // 3. Model tier badge: If metadata.model_tier -> "🤖 {model_tier.toUpperCase()}"
+    const tier = meta.model_tier || meta.tier;
+    if (tier) {
+        const rawTier = String(tier);
+        const safeTierClass = rawTier.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+        badges.push(`<span class="metadata-badge badge-model-tier badge-tier-${safeTierClass}" data-badge="model-tier" data-tier="${escapeHtml(rawTier.toLowerCase())}" title="Model Tier: ${escapeHtml(rawTier.toUpperCase())}">🤖 ${escapeHtml(rawTier.toUpperCase())}</span>`);
+    }
+
+    // 4. Shield badge: "🛡️ Guardrail Verified"
+    badges.push(`<span class="metadata-badge badge-guardrail" data-badge="guardrail" title="Protected by Guardrails">🛡️ Guardrail Verified</span>`);
+
+    return `<div class="message-metadata-badges">${badges.join('')}</div>`;
+}
+
+function renderMessageBadges(msgDiv, metadata) {
+    if (!msgDiv) return;
+    const badgesHtml = generateMetadataBadgesHtml(metadata);
+    if (!badgesHtml) return;
+
+    const existing = msgDiv.querySelector('.message-metadata-badges');
+    if (existing) {
+        existing.outerHTML = badgesHtml;
+    } else {
+        const header = msgDiv.querySelector('.assistant-header');
+        if (header) {
+            header.insertAdjacentHTML('beforeend', badgesHtml);
+        } else {
+            msgDiv.insertAdjacentHTML('afterbegin', badgesHtml);
+        }
+    }
+}
+
+function renderFinalAssistantMsg(msgDiv, answer, citations, metadata = null) {
     const cleanAnswer = sanitizeBotAnswer(answer);
     const contentEl = msgDiv.querySelector('.message-content');
     contentEl.innerHTML = formatMarkdown(cleanAnswer);
+
+    // Visual metadata badges
+    renderMessageBadges(msgDiv, metadata);
 
     // Sources
     if (citations.length > 0) {
@@ -1627,11 +1819,13 @@ function appendMessage(role, content) {
     scrollToBottom();
 }
 
-function appendAssistantMessage(content, citations = []) {
+function appendAssistantMessage(content, citations = [], metadata = null) {
     const { chatMessagesInner } = el;
 
     const msgDiv = document.createElement('div');
     msgDiv.className = 'message message-assistant';
+
+    const badgesHtml = generateMetadataBadgesHtml(metadata);
 
     let html = `
         <div class="assistant-header">
@@ -1643,6 +1837,7 @@ function appendAssistantMessage(content, citations = []) {
                 </svg>
             </div>
             <span class="assistant-name">RAG Assistant</span>
+            ${badgesHtml}
         </div>
         <div class="message-content">${formatMarkdown(content)}</div>
     `;

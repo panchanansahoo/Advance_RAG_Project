@@ -141,21 +141,15 @@
                         <path d="M6 5v14" stroke-linecap="round"/>
                     </svg>
                 </button>
-                <button class="evaluation-btn" id="evaluationBtn" type="button" title="Open evaluation dashboard">
-                    <svg class="evaluation-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M18 20V10M12 20V4M6 20v-6" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                    <span class="evaluation-btn-text">Evaluation</span>
-                </button>
                 <div class="model-selector" id="modelSelector">
                     <button class="model-selector-btn" id="modelSelectorBtn" type="button">
-                        <span id="modelLabel">RAG Assistant</span>
+                        <span id="modelLabel">Auto (Smart Routing)</span>
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <polyline points="6 9 12 15 18 9" stroke-linecap="round" stroke-linejoin="round"/>
                         </svg>
                     </button>
                     <div class="model-dropdown" id="modelDropdown">
-                        <button class="model-option active" data-route="" data-label="RAG Assistant">
+                        <button class="model-option active" data-route="" data-label="Auto (Smart Routing)">
                             <span>🤖</span> Auto (Smart Routing)
                             <svg class="model-option-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
                         </button>
@@ -178,21 +172,6 @@
                     </div>
                 </div>
             </div>
-
-            <section class="evaluation-panel" id="evaluationPanel" aria-hidden="true">
-                <div class="evaluation-panel-header">
-                    <div><span class="evaluation-kicker">Pipeline quality</span><h2>Evaluation dashboard</h2></div>
-                    <button class="evaluation-close" id="evaluationCloseBtn" type="button" title="Close evaluation dashboard">×</button>
-                </div>
-                <div class="evaluation-actions">
-                    <button class="evaluation-run-btn" id="runEvaluationBtn" type="button">Run benchmark</button>
-                    <button class="evaluation-experiment-btn" id="runExperimentsBtn" type="button">Compare architectures</button>
-                </div>
-                <div class="evaluation-status" id="evaluationStatus">Loading latest results...</div>
-                <div class="evaluation-metrics" id="evaluationMetrics"></div>
-                <div class="usage-summary" id="usageSummary"></div>
-                <div class="evaluation-experiments" id="evaluationExperiments"></div>
-            </section>
 
             <!-- Messages -->
             <div class="chat-messages" id="chatMessages">
