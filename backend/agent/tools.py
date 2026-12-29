@@ -19,6 +19,11 @@ from backend.agent.pandas_agent import PandasAgent
 
 if TYPE_CHECKING:
     from backend.retrieval.graph_retriever import GraphRetriever
+else:
+    try:
+        from backend.retrieval.graph_retriever import GraphRetriever
+    except ImportError:
+        GraphRetriever = None
 
 logger = logging.getLogger(__name__)
 
@@ -101,8 +106,11 @@ class GraphSearchTool:
     @property
     def graph_retriever(self):
         if self._graph_retriever is None:
-            from backend.retrieval.graph_retriever import GraphRetriever
-            self._graph_retriever = GraphRetriever()
+            if GraphRetriever is None:
+                from backend.retrieval.graph_retriever import GraphRetriever as _GR
+                self._graph_retriever = _GR()
+            else:
+                self._graph_retriever = GraphRetriever()
         return self._graph_retriever
 
     async def execute(self, query: str) -> Tuple[str, List[float]]:

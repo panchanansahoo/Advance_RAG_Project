@@ -179,8 +179,14 @@ class TestFastAPIExceptionHandlers:
     @pytest.fixture
     def client(self):
         from fastapi.testclient import TestClient
+        from backend.database.connection import get_db
         from backend.main import create_app
+
+        async def _fake_db():
+            yield None
+
         app = create_app()
+        app.dependency_overrides[get_db] = _fake_db
         return TestClient(app)
 
     def test_query_validation_error_is_friendly(self, client):

@@ -65,7 +65,7 @@ class TestPandasAgent:
         # which then gets summarized. Since we mock summarize, we can just check if _execute_code returns it
         # Actually let's just bypass run() and test _execute_code directly
         exec_result = await agent._execute_code("import os\nresult=1", {"df_0": {"path": str(csv_file)}})
-        assert "Execution Error: Import of 'os' is not allowed for security reasons." in exec_result
+        assert "Execution Error: Security violation: Import of 'os' is blocked." in exec_result
 
     @patch("backend.agent.pandas_agent.asyncio.wait_for")
     @patch("backend.agent.pandas_agent.get_settings")

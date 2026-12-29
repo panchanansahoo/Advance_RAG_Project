@@ -15,9 +15,9 @@ class TestPromptTemplates:
     """Tests for prompt template formatting."""
 
     def test_system_prompt_has_grounding_rules(self):
-        assert "Evidence-Grounded" in RAG_SYSTEM_PROMPT
-        assert "Citations Required" in RAG_SYSTEM_PROMPT
-        assert "No Hallucination" in RAG_SYSTEM_PROMPT
+        assert "Grounded answers only" in RAG_SYSTEM_PROMPT
+        assert "Cite sources" in RAG_SYSTEM_PROMPT
+        assert "No hallucination" in RAG_SYSTEM_PROMPT
 
     def test_format_context_with_chunks(self):
         chunks = [
