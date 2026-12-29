@@ -153,26 +153,44 @@ Production requires a non-placeholder `AUTH_SECRET`. Usage limits are disabled b
 
 ## 📊 Benchmark Summary
 
-Recorded across **5 configurations × 12 unique queries (60/60 `200 OK`, 100.0% success)** in [backend/evaluation/experiment_comparison.md](backend/evaluation/experiment_comparison.md) and [backend/evaluation/experiment_comparison.json](backend/evaluation/experiment_comparison.json).
+### 1. Differentiated Retrieval Benchmark (36 Verified Queries × 4 Pipelines = 144 Runs)
 
-**Setup (`2026-12-29`):** Gemini (`gemini-3.5-flash-lite` / `gemini-2.5-flash`), Pinecone (`all-mpnet-base-v2`, 768-dim, 301 vectors across 4 unique PDFs), BM25 (295 chunks), Cross-Encoder (`cross-encoder/ms-marco-MiniLM-L-6-v2`), semantic cache disabled.
+Generated via [run_retrieval_benchmark.py](scripts/run_retrieval_benchmark.py) and saved in [backend/evaluation/retrieval_benchmark.md](backend/evaluation/retrieval_benchmark.md) and [backend/evaluation/retrieval_benchmark.json](backend/evaluation/retrieval_benchmark.json) (Pinecone `all-mpnet-base-v2` 768-dim / 301 vectors + BM25 / 295 chunks + Cross-Encoder `cross-encoder/ms-marco-MiniLM-L-6-v2`):
 
-### Summary Metrics
+| Configuration | Doc R@5 | Doc MRR | Doc NDCG@5 | Page R@5 | Page MRR | Page NDCG@5 | Context Hit@5 | Avg (ms) | P95 (ms) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Vector Only (Vanilla)** | 0.972 | 0.938 | 0.952 | **0.944** | 0.786 | 0.825 | 0.861 | 330.5 | 429.6 |
+| **BM25 Only (Keyword)** | **1.000** | **1.000** | **1.000** | 0.764 | 0.736 | 0.732 | 0.889 | **0.9** | **2.0** |
+| **Hybrid RRF (Vector + BM25)** | 0.972 | 0.958 | 0.962 | 0.889 | 0.765 | 0.800 | 0.861 | 334.0 | 384.2 |
+| **Hybrid + Reranker** | **1.000** | **1.000** | **1.000** | 0.889 | **0.836** | **0.834** | **0.944** | 940.5 | 1,412.9 |
 
-| Architecture | Recall@5 | Precision@5 | MRR | Avg Latency (ms) | P95 Latency (ms) | Cost ($) | Success Rate |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Vanilla RAG** *(baseline)* | 1.000 | 0.950 | 1.000 | 11,832.5 | 20,296.4 | `$0.0027` | 100.0% (12/12) |
-| **Hybrid RAG** | 1.000 | 0.950 | 1.000 | 13,454.9 | 20,215.3 | `$0.0027` | 100.0% (12/12) |
-| **Hybrid + Reranker** | 1.000 | 0.950 | 1.000 | 17,588.4 | 23,503.3 | `$0.0028` | 100.0% (12/12) |
-| **Advanced RAG** | 1.000 | 0.950 | 1.000 | 15,637.1 | 52,452.4 | `$0.0028` | 100.0% (12/12) |
-| **Agentic RAG** | 1.000 | 0.950 | 1.000 | 39,637.5 | 50,726.4 | `$0.0150` | 100.0% (12/12) |
+**Key Takeaways:**
+- **BM25 Only** is sub-millisecond (`0.9 ms`) and hits `1.000` doc-level recall, but drops sharply on page-level recall (`0.764`) and page MRR (`0.736`).
+- **Vector Only** achieves high page recall (`0.944`) at `330.5 ms` avg, but trails on exact-match document MRR (`0.938`) and `Context Hit@5` (`0.861`).
+- **Hybrid RRF** lifts document MRR (`0.938 → 0.958`) and NDCG@5 (`0.952 → 0.962`) at `+3.5 ms` avg overhead (lower P95: `384.2 ms`).
+- **Hybrid + Reranker** achieves the best overall quality: **`Doc R@5 / MRR / NDCG@5 = 1.000`**, **`Page MRR = 0.836`** (`+6.4%` vs Vector, `+13.6%` vs BM25), **`Page NDCG@5 = 0.834`**, and **`Context Hit@5 = 0.944`** (`+8.3 pts` vs Vector) at `940.5 ms` avg.
 
-> *Notes:* `Recall@5`, `Precision@5`, and `MRR` are measured across the 4 queries with verified `expected_sources` in [benchmark_dataset.json](backend/evaluation/benchmark_dataset.json). `NDCG@5` printed `2.852` in the raw run due to duplicate chunk filenames inflating DCG — fixed in [evaluator.py](backend/evaluation/evaluator.py). During that run, the 4 non-agentic presets hit the server's active hybrid+reranker pipeline; internal-secret-gated `X-Retrieval-Strategy`, `X-Reranker-Enabled`, `X-Query-Rewriting-Enabled`, `X-Context-Compression-Enabled`, and `X-Verification-Enabled` overrides are now wired in `/api/v1/query` for future differentiated comparison runs. `Agentic RAG` uses multi-step `REASONING`-tier calls (`gemini-2.5-flash`), trading higher latency/cost for query decomposition, self-correction, and multimodal tool use.
+### 2. End-to-End Generation Run (Prior 12-Query Run, 60/60 `200 OK`)
 
-### Reproduce Benchmark
+Recorded in [backend/evaluation/experiment_comparison.md](backend/evaluation/experiment_comparison.md) (`2026-12-29`, Gemini `gemini-3.5-flash-lite` / `gemini-2.5-flash`, semantic cache disabled):
+
+| Architecture | Avg Latency (ms) | P95 Latency (ms) | Cost ($) | Success Rate |
+| :--- | :---: | :---: | :---: | :---: |
+| **Vanilla RAG** *(baseline)* | 11,832.5 | 20,296.4 | `$0.0027` | 100.0% (12/12) |
+| **Hybrid RAG** | 13,454.9 | 20,215.3 | `$0.0027` | 100.0% (12/12) |
+| **Hybrid + Reranker** | 17,588.4 | 23,503.3 | `$0.0028` | 100.0% (12/12) |
+| **Advanced RAG** | 15,637.1 | 52,452.4 | `$0.0028` | 100.0% (12/12) |
+| **Agentic RAG** | 39,637.5 | 50,726.4 | `$0.0150` | 100.0% (12/12) |
+
+> *Notes:* In that prior end-to-end run, the 4 non-agentic presets hit the server's active hybrid+reranker pipeline (internal-secret-gated override headers are now wired in `/api/v1/query`). `Agentic RAG` uses multi-step `REASONING`-tier calls (`gemini-2.5-flash`), trading higher latency/cost for query decomposition, self-correction, and multimodal tool use.
+
+### Reproduce Benchmarks
 
 ```bash
-# With the backend running on http://127.0.0.1:8000 (SEMANTIC_CACHE_ENABLED=false):
+# Differentiated 36-query x 4-pipeline retrieval benchmark (~1-2 min, no LLM calls):
+python -m scripts.run_retrieval_benchmark
+
+# Full end-to-end comparison via live API (SEMANTIC_CACHE_ENABLED=false):
 curl -X POST http://127.0.0.1:8000/api/v1/evaluation/experiments/run \
   -H "X-Internal-Secret: <AUTH_SECRET>"
 ```

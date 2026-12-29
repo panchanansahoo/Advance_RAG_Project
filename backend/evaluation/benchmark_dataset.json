@@ -1,66 +1,254 @@
 [
     {
-        "question": "What is overfitting in machine learning?",
-        "ground_truth": "Overfitting occurs when a machine learning model learns the noise and specific patterns of the training data too well, resulting in poor generalization to unseen data. It typically happens when a model is too complex relative to the amount of training data.",
-        "expected_contexts": ["Overfitting is a modeling error that occurs when a function corresponds too closely to a particular set of data points."]
+        "question": "Which tool does the PRD specify for extracting text and tables from text-based PDFs?",
+        "ground_truth": "The PRD specifies pdfplumber combined with OCR and VLM for PDF processing.",
+        "expected_sources": ["Advanced_Multimodal_Agentic_RAG_PRD.pdf"],
+        "expected_pages": [["Advanced_Multimodal_Agentic_RAG_PRD.pdf", 2]],
+        "expected_contexts": ["PDF pdfplumber + OCR + VLM"]
     },
     {
-        "question": "What is the difference between precision and recall?",
-        "ground_truth": "Precision measures the proportion of positive predictions that are actually correct (TP / (TP + FP)), while recall measures the proportion of actual positives that are correctly identified (TP / (TP + FN)). There is often a trade-off between the two.",
-        "expected_contexts": ["Precision is the fraction of relevant instances among the retrieved instances. Recall is the fraction of relevant instances that were retrieved."]
+        "question": "What OCR engine is recommended for images in the PRD input processing table?",
+        "ground_truth": "PaddleOCR paired with a VLM is recommended for processing images.",
+        "expected_sources": ["Advanced_Multimodal_Agentic_RAG_PRD.pdf"],
+        "expected_pages": [["Advanced_Multimodal_Agentic_RAG_PRD.pdf", 2]],
+        "expected_contexts": ["Image PaddleOCR + VLM"]
     },
     {
-        "question": "Explain the attention mechanism in transformers.",
-        "ground_truth": "The attention mechanism allows a model to weigh the importance of different parts of the input when producing each part of the output. In transformers, self-attention computes relevance scores between all pairs of positions in a sequence using query, key, and value vectors.",
-        "expected_contexts": ["Attention mechanisms allow neural networks to focus on specific parts of the input sequence when generating output."]
+        "question": "Which vision-language model is named for visual elements in the PDF pipeline?",
+        "ground_truth": "Qwen-VL is named for interpreting visual elements such as charts, images, and diagrams.",
+        "expected_sources": ["Advanced_Multimodal_Agentic_RAG_PRD.pdf"],
+        "expected_pages": [["Advanced_Multimodal_Agentic_RAG_PRD.pdf", 2], ["Advanced_Multimodal_Agentic_RAG_PRD.pdf", 3]],
+        "expected_contexts": ["Qwen-VL"]
     },
     {
-        "question": "What is gradient descent?",
-        "ground_truth": "Gradient descent is an iterative optimization algorithm used to minimize a loss function by updating model parameters in the direction of the negative gradient. Variants include stochastic gradient descent (SGD), mini-batch GD, and optimizers like Adam.",
+        "question": "What abstraction and candidate models are described for embeddings in the PRD?",
+        "ground_truth": "Embeddings use an EmbeddingProvider abstraction with candidates including BGE, E5, Sentence Transformers, or API-based embedding models.",
+        "expected_sources": ["Advanced_Multimodal_Agentic_RAG_PRD.pdf"],
+        "expected_pages": [["Advanced_Multimodal_Agentic_RAG_PRD.pdf", 4]],
+        "expected_contexts": ["EmbeddingProvider abstraction"]
+    },
+    {
+        "question": "How should numerical and analytical questions over CSV and Excel files be answered?",
+        "ground_truth": "Structured data QA over CSV and Excel should use Pandas or SQL for exact computation.",
+        "expected_sources": ["Advanced_Multimodal_Agentic_RAG_PRD.pdf"],
+        "expected_pages": [["Advanced_Multimodal_Agentic_RAG_PRD.pdf", 5]],
+        "expected_contexts": ["Structured Data QA"]
+    },
+    {
+        "question": "What authentication and authorization controls are listed in the PRD security section?",
+        "ground_truth": "The PRD specifies JWT/OAuth authentication and document-level authorization with metadata filtering before retrieval.",
+        "expected_sources": ["Advanced_Multimodal_Agentic_RAG_PRD.pdf"],
+        "expected_pages": [["Advanced_Multimodal_Agentic_RAG_PRD.pdf", 6]],
+        "expected_contexts": ["JWT / OAuth authentication"]
+    },
+    {
+        "question": "What metrics and traces should appear in the evaluation dashboard?",
+        "ground_truth": "The dashboard should show retrieval metrics, faithfulness and citation accuracy, latency and token usage, query traces, experiment comparison charts, and evaluation dataset results.",
+        "expected_sources": ["Advanced_Multimodal_Agentic_RAG_PRD.pdf"],
+        "expected_pages": [["Advanced_Multimodal_Agentic_RAG_PRD.pdf", 7]],
+        "expected_contexts": ["24. Dashboard"]
+    },
+    {
+        "question": "Which technologies are listed in the PRD technology stack table including graph storage?",
+        "ground_truth": "The recommended stack lists React/Next.js, FastAPI, pdfplumber, PaddleOCR, Pandas, OpenPyXL, Qwen-VL, Neo4j, and Qdrant/Pinecone/ChromaDB.",
+        "expected_sources": ["Advanced_Multimodal_Agentic_RAG_PRD.pdf"],
+        "expected_pages": [["Advanced_Multimodal_Agentic_RAG_PRD.pdf", 7]],
+        "expected_contexts": ["Recommended Technologies"]
+    },
+    {
+        "question": "What types of multimodal question answering capabilities such as Table QA and Chart QA are listed?",
+        "ground_truth": "Capabilities include Table QA, Chart QA, Diagram QA, multi-document comparison, and structured CSV/Excel QA.",
+        "expected_sources": ["Advanced_Multimodal_Agentic_RAG_PRD.pdf"],
+        "expected_pages": [["Advanced_Multimodal_Agentic_RAG_PRD.pdf", 8]],
+        "expected_contexts": ["Table QA"]
+    },
+    {
+        "question": "What are the two methods presented for minimizing the linear regression cost function?",
+        "ground_truth": "Ordinary Least Squares (OLS) and Gradient Descent.",
         "expected_sources": ["Machine_Learning_Linear_Regression_Cost_Function_Gradient_Descent_Notes.pdf"],
-        "expected_contexts": ["Gradient descent is a first-order iterative optimization algorithm for finding a local minimum of a differentiable function."]
+        "expected_pages": [["Machine_Learning_Linear_Regression_Cost_Function_Gradient_Descent_Notes.pdf", 2]],
+        "expected_contexts": ["Two Methods for Minimizing Cost"]
     },
     {
-        "question": "What are the advantages of using RAG over fine-tuning?",
-        "ground_truth": "RAG (Retrieval-Augmented Generation) provides several advantages over fine-tuning: it can use up-to-date information without retraining, provides traceable citations, reduces hallucination by grounding responses in retrieved evidence, and is more cost-effective for domain-specific knowledge.",
-        "expected_contexts": ["Retrieval-augmented generation combines retrieval with generation to produce grounded, up-to-date answers."]
+        "question": "How is Ordinary Least Squares (OLS) contrasted with iterative optimization?",
+        "ground_truth": "OLS is presented as a direct, closed-form method for finding the coefficients.",
+        "expected_sources": ["Machine_Learning_Linear_Regression_Cost_Function_Gradient_Descent_Notes.pdf"],
+        "expected_pages": [["Machine_Learning_Linear_Regression_Cost_Function_Gradient_Descent_Notes.pdf", 2], ["Machine_Learning_Linear_Regression_Cost_Function_Gradient_Descent_Notes.pdf", 12]],
+        "expected_contexts": ["direct/closed-form"]
     },
     {
-        "question": "What is a knowledge graph?",
-        "ground_truth": "A knowledge graph is a structured representation of information using entities as nodes and relationships as edges. It captures real-world facts like 'Apple (Organization) HEADQUARTERED_IN Cupertino (Location)' and enables multi-hop reasoning over connected entities.",
-        "expected_sources": ["Advanced_Multimodal_Agentic_RAG_PRD.pdf"],
-        "expected_contexts": ["A knowledge graph represents facts about entities and their relationships in a graph structure."]
+        "question": "Why are partial derivatives used in the linear regression cost function?",
+        "ground_truth": "Because the cost function J depends on both parameters beta_0 and beta_1, partial derivatives measure the rate of change with respect to each.",
+        "expected_sources": ["Machine_Learning_Linear_Regression_Cost_Function_Gradient_Descent_Notes.pdf"],
+        "expected_pages": [["Machine_Learning_Linear_Regression_Cost_Function_Gradient_Descent_Notes.pdf", 3]],
+        "expected_contexts": ["partial derivatives"]
     },
     {
-        "question": "How does BM25 differ from vector search?",
-        "ground_truth": "BM25 is a keyword-based ranking function that scores documents based on exact term frequency and inverse document frequency. Vector search uses dense embeddings to capture semantic similarity. BM25 excels at exact keyword matching while vector search handles synonyms and paraphrases better.",
-        "expected_sources": ["Advanced_Multimodal_Agentic_RAG_PRD.pdf"],
-        "expected_contexts": ["BM25 is a bag-of-words retrieval function that ranks documents based on query term frequency."]
+        "question": "How should beta_0 and beta_1 be initialized at the start of gradient descent?",
+        "ground_truth": "Initial values of beta_0 and beta_1 can be random or zero.",
+        "expected_sources": ["Machine_Learning_Linear_Regression_Cost_Function_Gradient_Descent_Notes.pdf"],
+        "expected_pages": [["Machine_Learning_Linear_Regression_Cost_Function_Gradient_Descent_Notes.pdf", 4]],
+        "expected_contexts": ["Parameter Initialization"]
     },
     {
-        "question": "What is cross-encoder reranking?",
-        "ground_truth": "Cross-encoder reranking is a technique where a model jointly processes the query and each candidate document pair to produce a fine-grained relevance score. Unlike bi-encoders which encode query and document separately, cross-encoders see both together, yielding more accurate relevance assessment at the cost of being slower.",
-        "expected_sources": ["Advanced_Multimodal_Agentic_RAG_PRD.pdf"],
-        "expected_contexts": ["A cross-encoder takes a pair of texts as input and directly outputs a similarity score."]
+        "question": "What happens in gradient descent when the learning rate alpha is too small?",
+        "ground_truth": "Each update changes beta_0 and beta_1 only slightly, resulting in slow convergence.",
+        "expected_sources": ["Machine_Learning_Linear_Regression_Cost_Function_Gradient_Descent_Notes.pdf"],
+        "expected_pages": [["Machine_Learning_Linear_Regression_Cost_Function_Gradient_Descent_Notes.pdf", 5], ["Machine_Learning_Linear_Regression_Cost_Function_Gradient_Descent_Notes.pdf", 6]],
+        "expected_contexts": ["Slow Convergence"]
     },
     {
-        "question": "What is the total revenue for Q3?",
-        "ground_truth": "This question requires exact computation from structured tabular data and should be routed to the Pandas agent for precise calculation.",
-        "expected_contexts": ["Structured data questions require exact computation rather than semantic retrieval."]
+        "question": "Write the gradient descent update rule for beta_0 and beta_1 using alpha.",
+        "ground_truth": "beta_1(new) = beta_1(old) - alpha * (dJ/dbeta_1) and beta_0(new) = beta_0(old) - alpha * (dJ/dbeta_0).",
+        "expected_sources": ["Machine_Learning_Linear_Regression_Cost_Function_Gradient_Descent_Notes.pdf"],
+        "expected_pages": [["Machine_Learning_Linear_Regression_Cost_Function_Gradient_Descent_Notes.pdf", 5]],
+        "expected_contexts": ["Gradient Descent Update Rule"]
     },
     {
-        "question": "Compare the architectures described in Document A and Document B.",
-        "ground_truth": "This is a multi-document comparison question that requires retrieving information from multiple sources and synthesizing a comparative analysis.",
-        "expected_contexts": ["Multi-document comparison requires cross-document reasoning and evidence fusion."]
+        "question": "How is convergence recognized during gradient descent iterations?",
+        "ground_truth": "The cost decreases until a certain iteration and then remains essentially constant.",
+        "expected_sources": ["Machine_Learning_Linear_Regression_Cost_Function_Gradient_Descent_Notes.pdf"],
+        "expected_pages": [["Machine_Learning_Linear_Regression_Cost_Function_Gradient_Descent_Notes.pdf", 6]],
+        "expected_contexts": ["convergence"]
     },
     {
-        "question": "What is the relationship between Entity X and Entity Y mentioned in the report?",
-        "ground_truth": "This is a relationship question that benefits from knowledge graph retrieval to find entity connections across documents.",
-        "expected_contexts": ["Knowledge graphs store entity relationships that enable multi-hop reasoning."]
+        "question": "How does OLS find its coefficients according to the Q&A section?",
+        "ground_truth": "It differentiates the cost function with respect to each parameter and solves directly.",
+        "expected_sources": ["Machine_Learning_Linear_Regression_Cost_Function_Gradient_Descent_Notes.pdf"],
+        "expected_pages": [["Machine_Learning_Linear_Regression_Cost_Function_Gradient_Descent_Notes.pdf", 11]],
+        "expected_contexts": ["How does OLS find its coefficients"]
     },
     {
-        "question": "Explain the concept of transfer learning.",
-        "ground_truth": "Transfer learning is a machine learning technique where a model trained on one task is repurposed for a second related task. Pre-trained models like BERT and GPT use transfer learning to apply knowledge learned from large corpora to specific downstream tasks, significantly reducing the data and compute needed for training.",
-        "expected_contexts": ["Transfer learning leverages knowledge from previously learned tasks to improve performance on new tasks."]
+        "question": "What are the closed-form equations for beta_1 and beta_0 in OLS?",
+        "ground_truth": "beta_1 = sum((x_i - x_bar)(y_i - y_bar)) / sum((x_i - x_bar)^2) and beta_0 = y_bar - beta_1 * x_bar.",
+        "expected_sources": ["Machine_Learning_Linear_Regression_Cost_Function_Gradient_Descent_Notes.pdf"],
+        "expected_pages": [["Machine_Learning_Linear_Regression_Cost_Function_Gradient_Descent_Notes.pdf", 12]],
+        "expected_contexts": ["closed-form"]
+    },
+    {
+        "question": "What does anthropomorphism mean in the prompt engineering study notes?",
+        "ground_truth": "Assigning human characteristics, emotions, intentions, or qualities to AI models.",
+        "expected_sources": ["Prompt_Engineering_Tokenization_Context_Window_Temperature_Detailed_Notes_09Sep2026.pdf"],
+        "expected_pages": [["Prompt_Engineering_Tokenization_Context_Window_Temperature_Detailed_Notes_09Sep2026.pdf", 2]],
+        "expected_contexts": ["Anthropomorphism"]
+    },
+    {
+        "question": "How should token count be checked instead of estimating from word count?",
+        "ground_truth": "Token count should be checked using the tokenizer associated with the model.",
+        "expected_sources": ["Prompt_Engineering_Tokenization_Context_Window_Temperature_Detailed_Notes_09Sep2026.pdf"],
+        "expected_pages": [["Prompt_Engineering_Tokenization_Context_Window_Temperature_Detailed_Notes_09Sep2026.pdf", 3]],
+        "expected_contexts": ["tokenizer associated with the model"]
+    },
+    {
+        "question": "How are tokens represented internally after tokenization?",
+        "ground_truth": "After tokenization, tokens are represented internally by numeric token IDs.",
+        "expected_sources": ["Prompt_Engineering_Tokenization_Context_Window_Temperature_Detailed_Notes_09Sep2026.pdf"],
+        "expected_pages": [["Prompt_Engineering_Tokenization_Context_Window_Temperature_Detailed_Notes_09Sep2026.pdf", 3]],
+        "expected_contexts": ["Token IDs"]
+    },
+    {
+        "question": "Why do embeddings matter for representing tokens and content in LLMs?",
+        "ground_truth": "They give numerical representations in vector space so semantic relationships and similarity can be measured.",
+        "expected_sources": ["Prompt_Engineering_Tokenization_Context_Window_Temperature_Detailed_Notes_09Sep2026.pdf"],
+        "expected_pages": [["Prompt_Engineering_Tokenization_Context_Window_Temperature_Detailed_Notes_09Sep2026.pdf", 4]],
+        "expected_contexts": ["Why Embeddings Matter"]
+    },
+    {
+        "question": "How does low temperature differ from high temperature when generating text?",
+        "ground_truth": "Lower temperature (0.1-0.3) produces focused, consistent, concise outputs; higher temperature (0.7-1) produces more diverse, expressive, creative outputs.",
+        "expected_sources": ["Prompt_Engineering_Tokenization_Context_Window_Temperature_Detailed_Notes_09Sep2026.pdf"],
+        "expected_pages": [["Prompt_Engineering_Tokenization_Context_Window_Temperature_Detailed_Notes_09Sep2026.pdf", 5]],
+        "expected_contexts": ["Temperature level"]
+    },
+    {
+        "question": "What does deterministic versus random output say about lower temperature?",
+        "ground_truth": "Lower temperature leads to less variation and more deterministic, repeatable, consistent output.",
+        "expected_sources": ["Prompt_Engineering_Tokenization_Context_Window_Temperature_Detailed_Notes_09Sep2026.pdf"],
+        "expected_pages": [["Prompt_Engineering_Tokenization_Context_Window_Temperature_Detailed_Notes_09Sep2026.pdf", 6]],
+        "expected_contexts": ["Deterministic vs Random Output"]
+    },
+    {
+        "question": "What are the components of the five-part prompt formula taught in the session?",
+        "ground_truth": "Role, Task, Context, Constraints, and Output Format.",
+        "expected_sources": ["Prompt_Engineering_Tokenization_Context_Window_Temperature_Detailed_Notes_09Sep2026.pdf"],
+        "expected_pages": [["Prompt_Engineering_Tokenization_Context_Window_Temperature_Detailed_Notes_09Sep2026.pdf", 1], ["Prompt_Engineering_Tokenization_Context_Window_Temperature_Detailed_Notes_09Sep2026.pdf", 6]],
+        "expected_contexts": ["Five-Part Prompt Formula"]
+    },
+    {
+        "question": "What is the purpose of specifying a role in a prompt?",
+        "ground_truth": "Role tells the LLM what perspective or expertise to adopt, such as a teacher or senior software engineer.",
+        "expected_sources": ["Prompt_Engineering_Tokenization_Context_Window_Temperature_Detailed_Notes_09Sep2026.pdf"],
+        "expected_pages": [["Prompt_Engineering_Tokenization_Context_Window_Temperature_Detailed_Notes_09Sep2026.pdf", 7]],
+        "expected_contexts": ["Role tells the LLM"]
+    },
+    {
+        "question": "What is a model's context window and why must prompt design account for it?",
+        "ground_truth": "The context window is the amount of material the model can handle in one prompt; large documents, long conversations, and long examples consume it.",
+        "expected_sources": ["Prompt_Engineering_Tokenization_Context_Window_Temperature_Detailed_Notes_09Sep2026.pdf"],
+        "expected_pages": [["Prompt_Engineering_Tokenization_Context_Window_Temperature_Detailed_Notes_09Sep2026.pdf", 5], ["Prompt_Engineering_Tokenization_Context_Window_Temperature_Detailed_Notes_09Sep2026.pdf", 11]],
+        "expected_contexts": ["context window"]
+    },
+    {
+        "question": "How does conditional program execution evaluate if, elif, and else branches in Python?",
+        "ground_truth": "It starts with the if branch, tries the elif branches, and finishes with else until one evaluates to True.",
+        "expected_sources": ["Python_cheatsheet.pdf"],
+        "expected_pages": [["Python_cheatsheet.pdf", 1]],
+        "expected_contexts": ["elif"]
+    },
+    {
+        "question": "What boolean operations and precedence examples are shown in the Python basic data types cheat sheet?",
+        "ground_truth": "Boolean examples include x and not y, and not x and y or x.",
+        "expected_sources": ["Python_cheatsheet.pdf"],
+        "expected_pages": [["Python_cheatsheet.pdf", 2]],
+        "expected_contexts": ["Boolean Operations"]
+    },
+    {
+        "question": "How is a set comprehension described compared to a list comprehension in Python?",
+        "ground_truth": "Set comprehension is similar to list comprehension, closed with zero or more for or if clauses.",
+        "expected_sources": ["Python_cheatsheet.pdf"],
+        "expected_pages": [["Python_cheatsheet.pdf", 3]],
+        "expected_contexts": ["Set comprehension"]
+    },
+    {
+        "question": "How do you access all keys and values of a Python dictionary?",
+        "ground_truth": "Use the keys() and values() functions on the dictionary.",
+        "expected_sources": ["Python_cheatsheet.pdf"],
+        "expected_pages": [["Python_cheatsheet.pdf", 3]],
+        "expected_contexts": ["keys() and values()"]
+    },
+    {
+        "question": "What is the difference between class variables and instance attributes in Python classes?",
+        "ground_truth": "Class variables are shared data values on the class while instance attributes belong to specific instances like self.name.",
+        "expected_sources": ["Python_cheatsheet.pdf"],
+        "expected_pages": [["Python_cheatsheet.pdf", 4]],
+        "expected_contexts": ["class variables"]
+    },
+    {
+        "question": "What does the asterisk operator do on two NumPy matrices of equal shape?",
+        "ground_truth": "It performs the Hadamard product, multiplying the two matrices element-wise.",
+        "expected_sources": ["Python_cheatsheet.pdf"],
+        "expected_pages": [["Python_cheatsheet.pdf", 7]],
+        "expected_contexts": ["Hadamard product"]
+    },
+    {
+        "question": "What is always the first argument when defining a Python method?",
+        "ground_truth": "The self argument, specifying the instance on which the method is called.",
+        "expected_sources": ["Python_cheatsheet.pdf"],
+        "expected_pages": [["Python_cheatsheet.pdf", 8]],
+        "expected_contexts": ["self argument"]
+    },
+    {
+        "question": "What does the Python list method lst.append(x) do?",
+        "ground_truth": "It appends element x to the end of the list lst.",
+        "expected_sources": ["Python_cheatsheet.pdf"],
+        "expected_pages": [["Python_cheatsheet.pdf", 13]],
+        "expected_contexts": ["lst.append(x)"]
+    },
+    {
+        "question": "What is the difference between the keywords False, True, and logical operators and, or, not?",
+        "ground_truth": "False and True are Boolean data values, while and, or, and not are logical operators.",
+        "expected_sources": ["Python_cheatsheet.pdf"],
+        "expected_pages": [["Python_cheatsheet.pdf", 1]],
+        "expected_contexts": ["False, True"]
     }
 ]
